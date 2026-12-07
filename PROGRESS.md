@@ -6,7 +6,7 @@
   status pins (tap for details, drag to fix a spot), squad car tiles.
 - AEDs list with search + filters; AED page with history, Mark fixed, edit details, delete; Add AED.
 - Inspection form (opened by the sticker QR): name, 3 pass/fail checks, new pads/battery month, notes.
-- Records by month + Export to Excel (CSV). QR sticker sheet PDF (2"×2", 12 per letter page).
+- Records by month + Export to Excel (CSV). QR sticker sheet PDF (1"×1", 63 per letter page; all 40 codes checked to scan at 150 dpi).
 - Tests: 9 unit, 22 browser checks — all passing.
 
 ## Not done yet / known limits

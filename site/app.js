@@ -478,7 +478,7 @@ function stickersView() {
   const list = S.aeds.filter((a) => S.stickKind === 'all' || a.kind === S.stickKind);
   const qrSvg = (text) => { if (!window.qrcode) return '<p class="small">QR maker did not load</p>'; const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
   draw(`<h1>QR stickers</h1>
-   <p class="muted">Each sticker opens <b>only that AED's inspection form</b>. Print on 2" × 2" stickers (12 per letter sheet) or plain paper and cut on the lines.</p>
+   <p class="muted">Each sticker opens <b>only that AED's inspection form</b>. Print on 1" × 1" square stickers (63 per letter sheet) or plain paper and cut on the lines.</p>
    <div class="card" style="margin-top:14px"><label class="f" for="base" style="margin-top:0">Web address of AEDtrac (printed inside every QR code)</label>
     <div class="row" style="flex-wrap:nowrap"><input type="text" id="base" value="${esc(base)}" placeholder="https://claude.ai/…"><button class="btn" id="savebase">Save</button></div>
     <p class="small muted" style="margin:8px 0 0">Change this only when AEDtrac moves to a new address — then reprint all stickers.</p></div>
@@ -513,21 +513,20 @@ async function makePdf(list, base) {
   if (!list.length) return toast('Select at least one sticker');
   try { await loadJsPdf(); } catch { return toast('PDF maker could not load'); }
   const doc = new window.jspdf.jsPDF({ unit: 'in', format: 'letter' });
-  const S2 = 2, GAP = 0.25, COLS = 3, ROWS = 4, X0 = (8.5 - COLS * S2 - (COLS - 1) * GAP) / 2, Y0 = (11 - ROWS * S2 - (ROWS - 1) * GAP) / 2;
+  // 1" x 1" stickers, 63 per letter sheet (7 across x 9 down, 1/8" gaps)
+  const S2 = 1, GAP = 0.125, COLS = 7, ROWS = 9, X0 = (8.5 - COLS * S2 - (COLS - 1) * GAP) / 2, Y0 = (11 - ROWS * S2 - (ROWS - 1) * GAP) / 2;
   const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
   list.forEach((a, i) => {
     const k = i % (COLS * ROWS); if (i && !k) doc.addPage();
     const x = X0 + (k % COLS) * (S2 + GAP), y = Y0 + Math.floor(k / COLS) * (S2 + GAP);
-    doc.setDrawColor(200); doc.setLineWidth(0.005); doc.setLineDashPattern([0.04, 0.04], 0); doc.rect(x, y, S2, S2); doc.setLineDashPattern([], 0);
-    doc.setFillColor(215, 38, 46); doc.roundedRect(x + 0.08, y + 0.08, S2 - 0.16, 0.26, 0.05, 0.05, 'F');
-    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('AED MONTHLY CHECK', x + S2 / 2, y + 0.26, { align: 'center' });
+    doc.setDrawColor(200); doc.setLineWidth(0.004); doc.setLineDashPattern([0.03, 0.03], 0); doc.rect(x, y, S2, S2); doc.setLineDashPattern([], 0);
+    doc.setFillColor(215, 38, 46); doc.roundedRect(x + 0.05, y + 0.04, S2 - 0.1, 0.13, 0.025, 0.025, 'F');
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.text('AED CHECK', x + S2 / 2, y + 0.135, { align: 'center' });
     const q = window.qrcode(0, 'M'); q.addData(base + '#' + a.id); q.make();
-    const n = q.getModuleCount(), size = 1.12, cell = size / n, qx = x + (S2 - size) / 2, qy = y + 0.42;
+    const n = q.getModuleCount(), size = 0.66, cell = size / n, qx = x + (S2 - size) / 2, qy = y + 0.2;
     doc.setFillColor(0);
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) doc.rect(qx + c * cell, qy + r * cell, cell + 0.001, cell + 0.001, 'F');
-    doc.setTextColor(0); doc.setFontSize(8.5); doc.text(clip(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site, 34), x + S2 / 2, y + 1.68, { align: 'center' });
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(clip((a.kind === 'vehicle' ? '' : a.spot + ' · ') + 'S/N ' + a.serial, 40), x + S2 / 2, y + 1.82, { align: 'center' });
-    doc.setFontSize(7); doc.setTextColor(110); doc.text('Scan with phone camera to inspect', x + S2 / 2, y + 1.94, { align: 'center' });
+    doc.setTextColor(0); doc.setFontSize(4.6); doc.text(clip(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site.replace(/^Addison /, '') + ' · ' + a.spot, 30), x + S2 / 2, y + 0.94, { align: 'center' });
   });
   const data = doc.output('arraybuffer');
   const dl = await window.claude?.use?.('downloads');
