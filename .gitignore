@@ -1,0 +1,5 @@
+node_modules/
+.env
+tests/shots/
+data/contacts.json
+data/seed.json

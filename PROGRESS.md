@@ -1,0 +1,16 @@
+# AEDtrac progress
+
+## 2026-12-07 — first version (private preview)
+- 40 AEDs imported (20 buildings, 20 squad cars) from the owner's Excel list, with pad/battery dates.
+- Overview: month counter, green/yellow/red/gray counts, needs-attention + expiring alerts, map of Addison with
+  status pins (tap for details, drag to fix a spot), squad car tiles.
+- AEDs list with search + filters; AED page with history, Mark fixed, edit details, delete; Add AED.
+- Inspection form (opened by the sticker QR): name, 3 pass/fail checks, new pads/battery month, notes.
+- Records by month + Export to Excel (CSV). QR sticker sheet PDF (2"×2", 12 per letter page).
+- Tests: 9 unit, 22 browser checks — all passing.
+
+## Not done yet / known limits
+- Inspectors must be signed in to Claude AND added to the artifact as Contributors to save (artifact limit).
+  Moving to a normal website + database removes this.
+- Two squad cars have unknown car numbers (edit them in AEDs).
+- Map pins come from address lookup; drag to correct where needed.

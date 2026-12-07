@@ -1,0 +1,34 @@
+# CLAUDE.md — AEDtrac
+
+AEDtrac — monthly AED inspection tracker for the Town of Addison (owner: firefighter/paramedic, limited
+programming experience, works from an iPhone + Chromebook). Separate from MurleyTrac (EMS-Supply repo).
+
+## How to work here
+- Act as the developer; ask the owner ONE question at a time (owner request), with a recommendation.
+- Explain simply. Real working features only. Run `npm test` and `npm run test:e2e` before committing.
+- Never commit the owner's original spreadsheet or building contact details (`data/contacts.json`, `data/seed.json` are git-ignored).
+
+## Owner decisions (2026-12-07)
+- Calendar month: green = inspected this month; yellow = not yet and ≤10 days left in the month;
+  red = LAST month was missed (overdue) until inspected this month. Added by me: gray = "not due yet"
+  (early in the month, last month done). A month before an AED's `since` never counts as missed.
+- Checklist = 3 items only: status indicator ready / clean, no damage / rescue kit present. Notes box.
+  Pad/battery expiration still tracked (from the Excel list; inspector may type new month/year when replaced).
+- Failed item → inspection still counts; AED gets "Needs attention" (orange) until an admin marks it Fixed.
+- No sign-in for inspectors: they type their name. QR sticker opens ONLY that AED's form (no menu).
+- Admin side (overview/map, AEDs, records, stickers) = artifact Owner/Editors only (db rules), no PIN.
+- Map: buildings only (squad cars are a tile list). Vector map of Addison built from OpenStreetMap
+  (scripts/build_map.py, geocode.py) because the artifact blocks remote map tiles.
+- Hosting: start as a private Claude artifact; will move elsewhere later (stickers' web address is a setting:
+  Stickers tab → reprint after a move).
+
+## Layout
+- `site/` — the page: index.html (styles), app.js (screens), logic.js (status rules, unit tested), map.json.
+- `scripts/` — import_xlsx.py (Excel → data/aeds.json + contacts.json), geocode.py, build_map.py, make_seed.py.
+- `tests/` — logic.test.mjs (node), app.e2e.mjs (Playwright with a stand-in artifact runtime; `--shots`).
+- Database (artifact `db`): aeds/<id> (read view, write admin), inspections/<id> (read+write interact),
+  fixes, contacts, config/app {baseUrl} (admin only). Inspectors must be Contributors to save.
+
+## Publish
+Artifact slug 95546416-e781-441a-8dd0-c0663f234d15 (https://claude.ai/artifact/KSWhNXrqLTdxSh5Li1ikAx).
+Publish site/ files with publish_files (copy to the scratchpad first); capabilities: db rules above, user, downloads.
