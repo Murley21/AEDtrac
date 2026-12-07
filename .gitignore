@@ -3,3 +3,5 @@ node_modules/
 tests/shots/
 data/contacts.json
 data/seed.json
+data/aeds.json
+data/geo.json
