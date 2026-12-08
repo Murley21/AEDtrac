@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEDtrac</title>
+<script>
+// Permanent sticker address. For now it forwards to the AEDtrac preview page, keeping the #aed-<serial> part.
+// When AEDtrac moves here for good, this file is replaced by the real app — stickers keep working.
+location.replace('https://claude.ai/artifact/KSWhNXrqLTdxSh5Li1ikAx' + location.hash);
+</script></head>
+<body style="font:18px system-ui;text-align:center;padding:40px">
+<p>Opening AEDtrac…</p>
+<p><a id="go" href="https://claude.ai/artifact/KSWhNXrqLTdxSh5Li1ikAx">Tap here if it doesn't open</a></p>
+<script>document.getElementById('go').href += location.hash;</script>
+</body></html>
