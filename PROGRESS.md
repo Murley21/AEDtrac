@@ -14,3 +14,10 @@
   Moving to a normal website + database removes this.
 - Two squad cars have unknown car numbers (edit them in AEDs).
 - Map pins come from address lookup; drag to correct where needed.
+
+## 2026-12-08 — stickers ordered
+- QR codes now point to the permanent address https://murley21.github.io/AEDtrac/#aed-<serial> (docs/index.html
+  forwards to the preview app until the real app moves there). App's Stickers tab uses the same address.
+- Owner ordered printed 1" stickers from Avery WePrint (spreadsheet merge). Proof checked: all 40 codes decode to
+  the right AED. Codes are ~1/2" wide; names that wrap touch the code — test a few printed ones first.
+- STILL NEEDED before stickers work: make the GitHub repo public + turn on Pages (main, /docs).
