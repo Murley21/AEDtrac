@@ -403,19 +403,15 @@ function formView(id) {
   draw(`<div class="form">
     <div class="aedhead">${heartSvg()}<div><div class="muted cond" style="font-size:18px">Monthly AED inspection</div><h1>${esc(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site)}</h1><div class="muted">${esc(a.spot)}</div></div></div>
     <div class="small muted">${esc(a.model)} · S/N ${esc(a.serial)}</div>
+    <div class="small" style="margin-top:4px;display:grid;gap:2px">${[['Pads expire', L.currentExp(a, S.insp, 'padsExp')], ['Battery expires', L.currentExp(a, S.insp, 'batteryExp')]].map(([label, d]) => {
+      const tone = L.expTone(d, today());
+      return `<div>${label}: <b>${esc(d ? L.niceDate(d) : 'not on record')}</b>${tone === 'expired' ? ' <span class="chip exp">Expired</span>' : tone === 'soon' ? ' <span class="chip soon">Soon</span>' : ''}</div>`;
+    }).join('')}</div>
     ${doneThisMonth ? `<div class="notice ok">Already inspected this month: ${esc(L.niceDate(doneThisMonth.at))} by ${esc(doneThisMonth.by)}. You can still add another inspection.</div>` : ''}
     <form id="ins">
       <label class="f" for="by">Your name</label><input type="text" id="by" autocomplete="name" required value="${esc(store.get('aedtrac-name'))}" placeholder="First and last name">
       ${L.CHECKS.map((c) => `<div class="check" data-k="${c.key}"><div class="q">${esc(c.label)}</div><div class="muted small">${esc(c.hint)}</div>
         <div class="pf" role="group" aria-label="${esc(c.label)}"><button type="button" class="pass" aria-pressed="false">✓ Pass</button><button type="button" class="fail" aria-pressed="false">✕ Fail</button></div></div>`).join('')}
-      <div class="check"><div class="q">Pad and battery expiration</div><div class="muted small">Compare with the dates printed on the pads and the battery</div>
-        ${[['pads', 'Pads expire', L.currentExp(a, S.insp, 'padsExp')], ['batt', 'Battery expires', L.currentExp(a, S.insp, 'batteryExp')]].map(([k, label, d]) => {
-          const tone = L.expTone(d, today());
-          const chip = tone === 'expired' ? '<span class="chip exp">Expired</span>' : tone === 'soon' ? '<span class="chip soon">Expires soon</span>' : '';
-          return `<div class="exprow" style="margin-top:12px"><div class="row" style="justify-content:space-between"><div><div class="muted small">${label}</div><div class="cond" style="font-size:26px">${esc(d ? L.niceDate(d) : 'Not on record')}</div></div>${chip}</div>
-            <button type="button" class="btn sm" data-diff="${k}" style="margin-top:6px">Date on the AED is different</button>
-            <div data-box="${k}" hidden><label class="f" for="${k}">Date on the ${k === 'pads' ? 'pads' : 'battery'} (month / year)</label><input type="month" id="${k}"></div></div>`;
-        }).join('')}</div>
       <label class="f" for="notes">Notes (optional)</label><textarea id="notes" placeholder="Anything the admin should know"></textarea>
       <div id="msg"></div>
       <p><button class="btn pri" type="submit" id="go" style="width:100%;min-height:56px;font-size:19px" disabled>Submit inspection</button></p>
@@ -430,15 +426,11 @@ function formView(id) {
     box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     check();
   }));
-  f.querySelectorAll('[data-diff]').forEach((b) => b.addEventListener('click', () => { b.hidden = true; const box = f.querySelector(`[data-box="${b.dataset.diff}"]`); box.hidden = false; box.querySelector('input').focus(); }));
-  const monthEnd = (v) => v ? `${v}-${String(L.lastDayOf(v)).padStart(2, '0')}` : '';
   f.onsubmit = async (e) => {
     e.preventDefault(); if (go.disabled) return;
     go.disabled = true; go.textContent = 'Saving…';
     const name = by.value.trim(); store.set('aedtrac-name', name);
     const rec = { aedId: id, month: m, at: nowStamp(), by: name, items: { ...ans }, ok: L.CHECKS.every((c) => ans[c.key] === 'pass'), notes: f.querySelector('#notes').value.trim() };
-    const p = monthEnd(f.querySelector('#pads').value), bt = monthEnd(f.querySelector('#batt').value);
-    if (p) rec.padsExp = p; if (bt) rec.batteryExp = bt;
     try {
       await S.db.collection('inspections').add(rec);
       draw(`<div class="form done">${rec.ok
