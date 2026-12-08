@@ -21,3 +21,7 @@
 - Owner ordered printed 1" stickers from Avery WePrint (spreadsheet merge). Proof checked: all 40 codes decode to
   the right AED. Codes are ~1/2" wide; names that wrap touch the code — test a few printed ones first.
 - 2026-12-08: repo public, GitHub Pages on (main /docs) — owner confirmed the sticker address opens.
+
+## 2026-12-08 — pad & battery dates on the inspection form
+- Form shows "Pads expire" / "Battery expires" (current record; red Expired / yellow Expires soon) every time.
+  "Date on the AED is different" opens a month/year box; that date is saved with the inspection and becomes the record.

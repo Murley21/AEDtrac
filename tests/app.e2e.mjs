@@ -92,13 +92,15 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓ ' + m); };
   await page.fill('#by', 'Riley Medic');
   const checks = page.locator('.check');
   await checks.nth(0).locator('.pass').click(); await checks.nth(1).locator('.pass').click(); await checks.nth(2).locator('.fail').click();
+  assert.match(await page.textContent('#ins'), /Pads expire\s*Feb 6, 2028/); assert.match(await page.textContent('#ins'), /Battery expires\s*Nov 16, 2027/); ok('form shows pad and battery expiration dates');
+  await page.click('[data-diff="pads"]'); await page.fill('#pads', '2029-03');
   await page.fill('#notes', 'Razor missing from kit');
   if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/form.png'), fullPage: true });
   await page.click('#go');
   await page.waitForSelector('.done'); ok('inspection saved; shows needs-attention result');
   if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/form-done.png') });
   const saved = await page.evaluate(() => [...window.__docs].filter(([k]) => k.startsWith('inspections/')).map(([, v]) => v));
-  assert.equal(saved.length, 1); assert.equal(saved[0].ok, false); assert.equal(saved[0].month, '2026-12'); assert.equal(saved[0].by, 'Riley Medic'); ok('record has month, name, result');
+  assert.equal(saved.length, 1); assert.equal(saved[0].ok, false); assert.equal(saved[0].month, '2026-12'); assert.equal(saved[0].by, 'Riley Medic'); assert.equal(saved[0].padsExp, '2029-03-31'); assert.equal(saved[0].items.kit, 'fail'); ok('record has month, name, result, new pad date');
   assert.deepEqual(errors, []); await ctx.close();
 }
 // 4. Without write access → clear message

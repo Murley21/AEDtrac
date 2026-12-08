@@ -13,7 +13,7 @@ programming experience, works from an iPhone + Chromebook). Separate from Murley
   red = LAST month was missed (overdue) until inspected this month. Added by me: gray = "not due yet"
   (early in the month, last month done). A month before an AED's `since` never counts as missed.
 - Checklist = 3 items only: status indicator ready / clean, no damage / rescue kit present. Notes box.
-  Pad/battery expiration still tracked (from the Excel list; inspector may type new month/year when replaced).
+  Pad/battery expiration dates SHOWN on every inspection form (owner 2026-12-08); inspector taps "Date on the AED is different" to type the label month/year.
 - Failed item → inspection still counts; AED gets "Needs attention" (orange) until an admin marks it Fixed.
 - No sign-in for inspectors: they type their name. QR sticker opens ONLY that AED's form (no menu).
 - Admin side (overview/map, AEDs, records, stickers) = artifact Owner/Editors only (db rules), no PIN.

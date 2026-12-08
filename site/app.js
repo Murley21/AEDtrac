@@ -408,8 +408,14 @@ function formView(id) {
       <label class="f" for="by">Your name</label><input type="text" id="by" autocomplete="name" required value="${esc(store.get('aedtrac-name'))}" placeholder="First and last name">
       ${L.CHECKS.map((c) => `<div class="check" data-k="${c.key}"><div class="q">${esc(c.label)}</div><div class="muted small">${esc(c.hint)}</div>
         <div class="pf" role="group" aria-label="${esc(c.label)}"><button type="button" class="pass" aria-pressed="false">✓ Pass</button><button type="button" class="fail" aria-pressed="false">✕ Fail</button></div></div>`).join('')}
-      <details style="margin-top:12px"><summary>Replaced pads or battery today?</summary>
-        <div class="grid2"><div><label class="f" for="pads">New pads expire (month)</label><input type="month" id="pads"></div><div><label class="f" for="batt">New battery expires (month)</label><input type="month" id="batt"></div></div></details>
+      <div class="check"><div class="q">Pad and battery expiration</div><div class="muted small">Compare with the dates printed on the pads and the battery</div>
+        ${[['pads', 'Pads expire', L.currentExp(a, S.insp, 'padsExp')], ['batt', 'Battery expires', L.currentExp(a, S.insp, 'batteryExp')]].map(([k, label, d]) => {
+          const tone = L.expTone(d, today());
+          const chip = tone === 'expired' ? '<span class="chip exp">Expired</span>' : tone === 'soon' ? '<span class="chip soon">Expires soon</span>' : '';
+          return `<div class="exprow" style="margin-top:12px"><div class="row" style="justify-content:space-between"><div><div class="muted small">${label}</div><div class="cond" style="font-size:26px">${esc(d ? L.niceDate(d) : 'Not on record')}</div></div>${chip}</div>
+            <button type="button" class="btn sm" data-diff="${k}" style="margin-top:6px">Date on the AED is different</button>
+            <div data-box="${k}" hidden><label class="f" for="${k}">Date on the ${k === 'pads' ? 'pads' : 'battery'} (month / year)</label><input type="month" id="${k}"></div></div>`;
+        }).join('')}</div>
       <label class="f" for="notes">Notes (optional)</label><textarea id="notes" placeholder="Anything the admin should know"></textarea>
       <div id="msg"></div>
       <p><button class="btn pri" type="submit" id="go" style="width:100%;min-height:56px;font-size:19px" disabled>Submit inspection</button></p>
@@ -418,12 +424,13 @@ function formView(id) {
   const f = app.querySelector('#ins'), go = f.querySelector('#go'), by = f.querySelector('#by');
   const check = () => { const n = L.CHECKS.filter((c) => !ans[c.key]).length; go.disabled = n > 0 || !by.value.trim(); f.querySelector('#left').textContent = n ? `${n} check${n > 1 ? 's' : ''} left.` : by.value.trim() ? '' : 'Type your name.'; };
   by.oninput = check;
-  f.querySelectorAll('.check').forEach((box) => box.addEventListener('click', (e) => {
+  f.querySelectorAll('.check[data-k]').forEach((box) => box.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     ans[box.dataset.k] = b.classList.contains('pass') ? 'pass' : 'fail';
     box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     check();
   }));
+  f.querySelectorAll('[data-diff]').forEach((b) => b.addEventListener('click', () => { b.hidden = true; const box = f.querySelector(`[data-box="${b.dataset.diff}"]`); box.hidden = false; box.querySelector('input').focus(); }));
   const monthEnd = (v) => v ? `${v}-${String(L.lastDayOf(v)).padStart(2, '0')}` : '';
   f.onsubmit = async (e) => {
     e.preventDefault(); if (go.disabled) return;
