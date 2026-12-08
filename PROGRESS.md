@@ -20,4 +20,4 @@
   forwards to the preview app until the real app moves there). App's Stickers tab uses the same address.
 - Owner ordered printed 1" stickers from Avery WePrint (spreadsheet merge). Proof checked: all 40 codes decode to
   the right AED. Codes are ~1/2" wide; names that wrap touch the code — test a few printed ones first.
-- STILL NEEDED before stickers work: make the GitHub repo public + turn on Pages (main, /docs).
+- 2026-12-08: repo public, GitHub Pages on (main /docs) — owner confirmed the sticker address opens.
