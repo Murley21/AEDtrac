@@ -1,5 +1,8 @@
 # Move day: Claude preview → permanent site (Supabase)
 
+**DONE 2026-12-08** (steps 1–6). Differences from the plan: sign-in is an emailed LINK, not a code (Supabase free plan
+can't change the email), and the admin account is added by the owner in Supabase → Authentication → Users.
+
 Goal: https://murley21.github.io/AEDtrac/ becomes the real app. Inspectors scan, type their name, and save
 with no Claude account. Admins sign in with their email and a 6-digit code. The stickers already point at this
 address, so nothing gets reprinted.

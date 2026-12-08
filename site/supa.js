@@ -15,7 +15,15 @@ const fromRow = (r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !=
 const fail = (error) => ({ code: ['42501', 'PGRST301', '23514', '23502'].includes(error?.code) || /row-level security|permission/i.test(error?.message || '') ? 'invalid_argument' : 'unavailable', message: error?.message || 'failed' });
 
 export async function connect(cfg) {
-  const sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, detectSessionInUrl: true } });
+  // an admin arriving from the emailed sign-in link: the address ends in #access_token=… (or #error=…)
+  const landing = location.hash, fromLink = /access_token=|error_code=|error_description=/.test(landing);
+  const sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit' } });
+  const { data: first } = await sb.auth.getSession();   // waits until supabase-js has read the link
+  let linkError = '';
+  if (fromLink) {
+    if (!first.session) linkError = /otp_expired/.test(landing) ? 'expired' : 'bad';
+    history.replaceState(null, '', location.pathname + location.search + (first.session ? '#overview' : '#signin'));
+  }
   const listeners = Object.fromEntries(TABLES.map((t) => [t, new Set()]));
   const changed = (t) => { for (const run of listeners[t]) run(); };
   const table = (name) => { if (!TABLES.includes(name)) throw new TypeError('unknown table ' + name); return name; };
@@ -63,8 +71,8 @@ export async function connect(cfg) {
       return r.data === true;
     },
     // shouldCreateUser:false — only emails already set up in Supabase get a code
-    async sendCode(email) { const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } }); if (error) throw error; },
-    async verify(email, token) { const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' }); if (error) throw error; },
+    linkError,
+    async sendLink(email) { const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; },
     async signOut() { await sb.auth.signOut(); },
     async lastThisMonth(aedId) { const { data } = await sb.rpc('last_this_month', { p_aed: aedId }); return data?.[0] || null; },
   };

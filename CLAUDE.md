@@ -28,12 +28,15 @@ programming experience, works from an iPhone + Chromebook). Separate from Murley
 - `scripts/` — import_xlsx.py (Excel → data/aeds.json + contacts.json), geocode.py, build_map.py, make_seed.py.
 - `tests/` — logic.test.mjs (node), app.e2e.mjs (Playwright with a stand-in artifact runtime; `--shots`),
   supa.e2e.mjs (permanent-site version with a stand-in Supabase that follows schema.sql's rules).
-- Supabase (prep done 2026-12-08, NOT live yet — see MOVE.md): `supabase/schema.sql` (tables, row-level security:
+- Supabase (LIVE 2026-12-08, project AEDtrac ref vmqsenmufxqpbfotsbng, free plan — see MOVE.md): `supabase/schema.sql` (tables, row-level security:
   anyone reads AEDs + adds a valid inspection for THIS month (Texas time); admins = emails in `admins`, everything),
   `supabase/test_schema.sh` (`npm run test:db`, local Postgres 16), `site/supa.js` (same `db.doc/collection`
   shape as the artifact database; polls every 30 s), `scripts/to_sql.py` (artifact dump → SQL),
   `scripts/build_docs.py` (site + config.js → docs/). app.js uses Supabase when `window.AEDTRAC_SUPABASE` is set,
-  else the Claude artifact database. Admin sign-in = email + 6-digit code (`#signin`, `#signout`); no new sign-ups.
+  else the Claude artifact database. Admin sign-in = email → tap the emailed sign-in LINK (free plan can't change the email to show a code; `#signin`,
+  `#signout`, landing `#access_token=…` → `#overview`); no new sign-ups: an admin = a user added in Supabase
+  (Authentication → Users) AND a row in `admins`. Free email: ~2 emails/hour. The public can't read inspections
+  (app only loads them for admins on the permanent site).
   Never put the service_role key or the database password in the site or the chat.
 - Database (artifact `db`): aeds/<id> (read view, write admin), inspections/<id> (read+write interact),
   fixes, contacts, config/app {baseUrl} (admin only). Inspectors must be Contributors to save.

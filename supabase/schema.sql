@@ -113,6 +113,8 @@ revoke all on function public.valid_new_inspection(public.inspections) from publ
 grant execute on function public.valid_new_inspection(public.inspections) to anon, authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
 grant execute on function public.last_this_month(text) to anon, authenticated;
+-- Supabase gives anon/authenticated every table permission by default; start from none, then allow only these.
+revoke all on all tables in schema public from anon, authenticated;
 grant select on public.aeds to anon;
 grant insert on public.inspections to anon;
 grant select, insert, update, delete on all tables in schema public to authenticated;

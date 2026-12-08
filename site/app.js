@@ -48,9 +48,9 @@ function listen(path, onDocs) {
 }
 async function start() {
   const cl = window.claude, cfg = window.AEDTRAC_SUPABASE;
-  if (cfg?.url) { // the permanent site: Supabase database, admin signs in with email + code
+  if (cfg?.url) { // the permanent site: Supabase database, admin signs in with an emailed link
     S.backend = 'supa';
-    try { const { connect } = await import('./supa.js'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
+    try { const { connect } = await import('./supa.js'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
     catch { S.db = null; }
   } else { // the Claude page: its built-in database, admins = owner / Editors
     S.backend = 'claude';
@@ -62,7 +62,7 @@ async function start() {
   if (db) {
     const timer = setTimeout(() => { S.slow = true; refresh(); }, 10000);
     listen('aeds', (d) => { S.aeds = d.map((x) => ({ ...x, id: x._id })).sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true })); S.loaded.aeds = true; S.slow = false; clearTimeout(timer); });
-    listen('inspections', (d) => { S.insp = d; });
+    if (S.admin || S.backend === 'claude') listen('inspections', (d) => { S.insp = d; });   // the public can't read records on the permanent site
     if (S.admin) {
       listen('fixes', (d) => { S.fixes = d; });
       listen('contacts', (d) => { S.contacts = Object.fromEntries(d.map((c) => [c._id, c])); });
@@ -118,32 +118,26 @@ function splash() {
   ${S.backend === 'supa' ? (S.email ? `<p class="muted small">Signed in as ${esc(S.email)}, which is not an AEDtrac admin. <a href="#signout">Sign out</a></p>` : '<p><a class="btn" href="#signin">Admin sign in</a></p>') : ''}</div>`;
 }
 
-// ---------- admin sign-in (permanent site): email, then the 6-digit code from the email ----------
+// ---------- admin sign-in (permanent site): email, then tap the sign-in link in the email ----------
 function signinView() {
   if (S.admin) { location.hash = 'overview'; return; }
-  draw(`<div class="form"><div class="aedhead">${heartSvg()}<div><h1>Admin sign in</h1><div class="muted">We'll email you a 6-digit code.</div></div></div>
+  const linkErr = S.linkError;
+  draw(`<div class="form"><div class="aedhead">${heartSvg()}<div><h1>Admin sign in</h1><div class="muted">We'll email you a sign-in link.</div></div></div>
+    ${linkErr ? `<div class="notice bad">That sign-in link didn't work${linkErr === 'expired' ? ' — it expired or was already used' : ''}. Send a new one.</div>` : ''}
     <form id="si1"><label class="f" for="em">Email</label><input type="text" id="em" inputmode="email" autocomplete="email" value="${esc(store.get('aedtrac-admin-email'))}">
-      <p><button class="btn pri" style="width:100%">Email me a code</button></p></form>
-    <form id="si2" hidden><label class="f" for="code">Code from the email</label><input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
-      <p><button class="btn pri" style="width:100%">Sign in</button></p><p><button type="button" class="btn sm" id="again">Send a new code</button></p></form>
+      <p><button class="btn pri" style="width:100%">Email me a sign-in link</button></p></form>
     <div id="simsg"></div><p><a href="#">‹ Back</a></p></div>`);
+  S.linkError = '';
   const msg = (h) => { app.querySelector('#simsg').innerHTML = h; };
-  const f1 = app.querySelector('#si1'), f2 = app.querySelector('#si2');
+  const f1 = app.querySelector('#si1');
   f1.onsubmit = async (e) => {
     e.preventDefault();
     const email = f1.querySelector('#em').value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+$/.test(email)) return msg('<div class="notice bad">Type your email address.</div>');
     const b = f1.querySelector('button'); b.disabled = true; b.textContent = 'Sending…';
-    try { await S.auth.sendCode(email); store.set('aedtrac-admin-email', email); f1.hidden = true; f2.hidden = false; f2.querySelector('#code').focus(); msg(`<div class="notice ok">Code sent to ${esc(email)}. It can take a minute — check spam too.</div>`); }
-    catch { msg('<div class="notice bad">Couldn\'t send a code. Only AEDtrac admins can sign in — or too many codes were sent; wait a few minutes.</div>'); }
-    b.disabled = false; b.textContent = 'Email me a code';
-  };
-  f2.querySelector('#again').onclick = () => { f2.hidden = true; f1.hidden = false; msg(''); };
-  f2.onsubmit = async (e) => {
-    e.preventDefault();
-    const b = f2.querySelector('button'); b.disabled = true; b.textContent = 'Checking…';
-    try { await S.auth.verify(store.get('aedtrac-admin-email'), f2.querySelector('#code').value.trim()); location.hash = 'overview'; location.reload(); }
-    catch { b.disabled = false; b.textContent = 'Sign in'; msg('<div class="notice bad">That code didn\'t work. Check it, or send a new one.</div>'); }
+    try { await S.auth.sendLink(email); store.set('aedtrac-admin-email', email); f1.hidden = true; msg(`<div class="notice ok">Sign-in link sent to ${esc(email)}. Open the email on this phone and tap the link. It can take a minute — check spam too. The link works for 15 minutes.</div>`); }
+    catch { msg('<div class="notice bad">Couldn\'t send a link. Only AEDtrac admins can sign in — or too many links were sent; wait an hour.</div>'); }
+    b.disabled = false; b.textContent = 'Email me a sign-in link';
   };
 }
 

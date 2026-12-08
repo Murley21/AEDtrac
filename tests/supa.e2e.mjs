@@ -72,9 +72,9 @@ function fake({ rows, today }) {
       if (name === 'last_this_month') { const r = load().inspections.filter((i) => i.aed_id === args.p_aed && i.month === month()).sort((a, b) => b.at.localeCompare(a.at))[0]; return { data: r ? [{ at: r.at, by: r.by }] : [], error: null }; }
     },
     auth: {
-      async getSession() { return { data: { session: session() } }; },
-      async signInWithOtp({ email, options }) { if (options?.shouldCreateUser !== false) throw new Error('must not create users'); if (!ADMINS.includes(email)) return { error: { message: 'Signups not allowed for otp' } }; window.__codes.push(email); return { error: null }; },
-      async verifyOtp({ email, token }) { if (token !== '123456') return { error: { message: 'Token has expired or is invalid' } }; localStorage.setItem('fake-session', JSON.stringify({ user: { email } })); return { error: null }; },
+      // like supabase-js: reads #access_token=… from the emailed link once, then the session is stored
+      async getSession() { const m = location.hash.match(/access_token=([^&]+)/); if (m) { localStorage.setItem('fake-session', JSON.stringify({ user: { email: atob(m[1]) } })); history.replaceState(null, '', location.pathname); } return { data: { session: session() } }; },
+      async signInWithOtp({ email, options }) { if (options?.shouldCreateUser !== false) throw new Error('must not create users'); if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(options?.emailRedirectTo || '')) throw new Error('bad redirect ' + options?.emailRedirectTo); if (!ADMINS.includes(email)) return { error: { message: 'Signups not allowed for otp' } }; window.__codes.push(email); localStorage.setItem('fake-sent', email); return { error: null }; },
       async signOut() { localStorage.removeItem('fake-session'); },
     },
   }) };
@@ -108,15 +108,16 @@ await page.goto(base + '#'); await page.waitForSelector('.splash');
 assert.match(await page.textContent('.splash'), /Scan an AED sticker/); ok('home page for the public: "scan a sticker" + Admin sign in');
 if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-splash.png') });
 
-// 2. Admin signs in with email + code
+// 2. Admin signs in: email → sign-in link in the email → overview
 await page.click('a[href="#signin"]'); await page.waitForSelector('#si1');
 await page.fill('#em', 'stranger@example.com'); await page.click('#si1 button'); await page.waitForSelector('.notice.bad');
-ok('non-admin email gets no code');
-await page.fill('#em', 'boss@example.com'); await page.click('#si1 button'); await page.waitForSelector('#si2:not([hidden])');
-await page.fill('#code', '000000'); await page.click('#si2 button'); await page.waitForSelector('.notice.bad');
-ok('wrong code refused');
-await page.fill('#code', '123456'); await page.click('#si2 button');
-await page.waitForSelector('.count'); ok('right code → admin overview');
+ok('non-admin email gets no link');
+await page.fill('#em', 'boss@example.com'); await page.click('#si1 button'); await page.waitForSelector('.notice.ok');
+assert.equal(await page.evaluate(() => localStorage.getItem('fake-sent')), 'boss@example.com'); ok('admin email gets a sign-in link');
+await page.goto('about:blank'); await page.goto(base + '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+await page.waitForSelector('#si1'); assert.match(await page.textContent('.notice.bad'), /expired or was already used/); ok('old link → sign-in page says send a new one');
+await page.goto('about:blank'); await page.goto(base + '#access_token=' + Buffer.from('boss@example.com').toString('base64') + '&type=magiclink');
+await page.waitForSelector('.count'); assert.match(page.url(), /#overview$/); ok('tapping the link → admin overview (token removed from the address)');
 if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-signin-done.png'), fullPage: true });
 assert.equal(await page.isVisible('#signoutTab'), true); ok('Sign out tab shown');
 assert.equal(await page.textContent('.count.c-green b'), '1'); assert.match(await page.textContent('#board'), /1 need attention/); ok('admin sees the inspection + needs attention');

@@ -31,3 +31,9 @@
   the Claude preview. Move-day checklist: MOVE.md (owner: make a free Supabase project + an access token).
 - On the permanent site: inspectors save with no account; admins sign in with email + emailed code.
 - Tests: 9 unit, 23 browser (preview), 17 browser (permanent site), 26 database — all passing.
+
+## 2026-12-08 — LIVE on the permanent site
+- https://murley21.github.io/AEDtrac/ now runs on Supabase (project AEDtrac). Stickers save there with no account.
+- Copied 40 AEDs, 20 contacts and the sticker address (no inspections had been saved yet).
+- Admin sign-in: type your email → tap the link in the email (free plan sends links, not codes).
+- Tested against the real database: public can save an inspection and see AEDs only; test rows removed.
