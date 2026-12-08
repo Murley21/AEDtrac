@@ -1,1 +1,17 @@
-{"name":"aedtrac","private":true,"type":"module","scripts":{"test":"node --test tests/logic.test.mjs","test:e2e":"node tests/app.e2e.mjs","seed":"python3 -I scripts/make_seed.py"},"devDependencies":{"jspdf":"^2.5.1","jsqr":"^1.4.0","qrcode-generator":"^1.4.4"}}
+{
+ "name": "aedtrac",
+ "private": true,
+ "type": "module",
+ "scripts": {
+  "test": "node --test tests/logic.test.mjs",
+  "test:e2e": "node tests/app.e2e.mjs",
+  "seed": "python3 -I scripts/make_seed.py",
+  "test:e2e:supa": "node tests/supa.e2e.mjs",
+  "test:db": "bash supabase/test_schema.sh"
+ },
+ "devDependencies": {
+  "jspdf": "^2.5.1",
+  "jsqr": "^1.4.0",
+  "qrcode-generator": "^1.4.4"
+ }
+}

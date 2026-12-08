@@ -25,3 +25,9 @@
 ## 2026-12-08 — pad & battery dates on the inspection form
 - Form shows "Pads expire" / "Battery expires" as INFO ONLY under the serial # (owner: inspectors don't change them;
   red Expired / yellow Soon tag). Admins change dates on the AED page → Edit details (owner wants a better admin way later).
+
+## 2026-12-08 — Supabase prep (not live yet)
+- Everything for the move to the permanent site is built and tested, but NOT switched on: the stickers still open
+  the Claude preview. Move-day checklist: MOVE.md (owner: make a free Supabase project + an access token).
+- On the permanent site: inspectors save with no account; admins sign in with email + emailed code.
+- Tests: 9 unit, 23 browser (preview), 17 browser (permanent site), 26 database — all passing.

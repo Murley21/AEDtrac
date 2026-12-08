@@ -47,9 +47,18 @@ function listen(path, onDocs) {
     () => { refresh(); });
 }
 async function start() {
-  const cl = window.claude;
-  const [db, user] = cl?.use ? await Promise.all([cl.use('db'), cl.use('user')]) : [null, null];
-  S.db = db; S.admin = user ? await user.canEdit() : false; S.started = true;
+  const cl = window.claude, cfg = window.AEDTRAC_SUPABASE;
+  if (cfg?.url) { // the permanent site: Supabase database, admin signs in with email + code
+    S.backend = 'supa';
+    try { const { connect } = await import('./supa.js'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
+    catch { S.db = null; }
+  } else { // the Claude page: its built-in database, admins = owner / Editors
+    S.backend = 'claude';
+    const [db, user] = cl?.use ? await Promise.all([cl.use('db'), cl.use('user')]) : [null, null];
+    S.db = db; S.admin = user ? await user.canEdit() : false;
+  }
+  S.started = true;
+  const db = S.db;
   if (db) {
     const timer = setTimeout(() => { S.slow = true; refresh(); }, 10000);
     listen('aeds', (d) => { S.aeds = d.map((x) => ({ ...x, id: x._id })).sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true })); S.loaded.aeds = true; S.slow = false; clearTimeout(timer); });
@@ -70,7 +79,7 @@ function view() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('aed-')) return { name: 'form', id: h };
   if (h.startsWith('edit-')) return { name: 'edit', id: h.slice(5) };
-  if (['aeds', 'records', 'stickers', 'new'].includes(h)) return { name: h };
+  if (['aeds', 'records', 'stickers', 'new', 'signin', 'signout'].includes(h)) return { name: h };
   return { name: 'overview' };
 }
 function route() { S.drawn = ''; scrollTo(0, 0); refresh(); }
@@ -80,8 +89,11 @@ function refresh() {
   const v = view();
   const adminView = v.name !== 'form';
   tabs.hidden = !(S.admin && adminView);
+  document.getElementById('signoutTab').hidden = !(S.backend === 'supa' && S.admin);
   for (const a of tabs.querySelectorAll('a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (v.name === 'edit' || v.name === 'new' ? 'aeds' : v.name));
   if (tabs.querySelector('[aria-current]')) tabs.querySelector('[aria-current]').setAttribute('aria-current', 'page');
+  if (v.name === 'signin' && S.backend === 'supa') return once(v, signinView);
+  if (v.name === 'signout' && S.backend === 'supa') { S.auth?.signOut().finally(() => { location.hash = ''; location.reload(); }); return draw('<p class="muted">Signing out…</p>'); }
   if (!S.db) return draw(noDb(v));
   if (!S.loaded.aeds) return draw(`<p class="muted">${S.slow ? 'Still connecting to the database — check your connection.' : 'Loading AEDs…'}</p>`);
   if (v.name === 'form') return once(v, () => formView(v.id));
@@ -97,11 +109,42 @@ function draw(html) { app.innerHTML = html; }
 function once(v, fn) { const k = JSON.stringify(v); if (S.drawn === k) return; S.drawn = k; fn(); }
 
 function noDb(v) {
+  if (S.backend === 'supa') return `<div class="splash">${heartSvg()}<h1>Can't reach AEDtrac</h1><p>The database didn't answer. Check your signal and reload the page.</p></div>`;
   return `<div class="splash">${heartSvg()}<h1>${v.name === 'form' ? 'Sign in to inspect' : 'AEDtrac'}</h1>
   <p>This page saves inspections to a shared database, which needs you to be signed in to Claude. Open the link again after signing in.</p></div>`;
 }
 function splash() {
-  return `<div class="splash">${heartSvg()}<h1>Scan an AED sticker</h1><p>To inspect an AED, scan the QR code on its sticker with your phone camera. The inspection form for that AED opens.</p></div>`;
+  return `<div class="splash">${heartSvg()}<h1>Scan an AED sticker</h1><p>To inspect an AED, scan the QR code on its sticker with your phone camera. The inspection form for that AED opens.</p>
+  ${S.backend === 'supa' ? (S.email ? `<p class="muted small">Signed in as ${esc(S.email)}, which is not an AEDtrac admin. <a href="#signout">Sign out</a></p>` : '<p><a class="btn" href="#signin">Admin sign in</a></p>') : ''}</div>`;
+}
+
+// ---------- admin sign-in (permanent site): email, then the 6-digit code from the email ----------
+function signinView() {
+  if (S.admin) { location.hash = 'overview'; return; }
+  draw(`<div class="form"><div class="aedhead">${heartSvg()}<div><h1>Admin sign in</h1><div class="muted">We'll email you a 6-digit code.</div></div></div>
+    <form id="si1"><label class="f" for="em">Email</label><input type="text" id="em" inputmode="email" autocomplete="email" value="${esc(store.get('aedtrac-admin-email'))}">
+      <p><button class="btn pri" style="width:100%">Email me a code</button></p></form>
+    <form id="si2" hidden><label class="f" for="code">Code from the email</label><input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+      <p><button class="btn pri" style="width:100%">Sign in</button></p><p><button type="button" class="btn sm" id="again">Send a new code</button></p></form>
+    <div id="simsg"></div><p><a href="#">‹ Back</a></p></div>`);
+  const msg = (h) => { app.querySelector('#simsg').innerHTML = h; };
+  const f1 = app.querySelector('#si1'), f2 = app.querySelector('#si2');
+  f1.onsubmit = async (e) => {
+    e.preventDefault();
+    const email = f1.querySelector('#em').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return msg('<div class="notice bad">Type your email address.</div>');
+    const b = f1.querySelector('button'); b.disabled = true; b.textContent = 'Sending…';
+    try { await S.auth.sendCode(email); store.set('aedtrac-admin-email', email); f1.hidden = true; f2.hidden = false; f2.querySelector('#code').focus(); msg(`<div class="notice ok">Code sent to ${esc(email)}. It can take a minute — check spam too.</div>`); }
+    catch { msg('<div class="notice bad">Couldn\'t send a code. Only AEDtrac admins can sign in — or too many codes were sent; wait a few minutes.</div>'); }
+    b.disabled = false; b.textContent = 'Email me a code';
+  };
+  f2.querySelector('#again').onclick = () => { f2.hidden = true; f1.hidden = false; msg(''); };
+  f2.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = f2.querySelector('button'); b.disabled = true; b.textContent = 'Checking…';
+    try { await S.auth.verify(store.get('aedtrac-admin-email'), f2.querySelector('#code').value.trim()); location.hash = 'overview'; location.reload(); }
+    catch { b.disabled = false; b.textContent = 'Sign in'; msg('<div class="notice bad">That code didn\'t work. Check it, or send a new one.</div>'); }
+  };
 }
 
 // ---------- overview ----------
@@ -407,7 +450,7 @@ function formView(id) {
       const tone = L.expTone(d, today());
       return `<div>${label}: <b>${esc(d ? L.niceDate(d) : 'not on record')}</b>${tone === 'expired' ? ' <span class="chip exp">Expired</span>' : tone === 'soon' ? ' <span class="chip soon">Soon</span>' : ''}</div>`;
     }).join('')}</div>
-    ${doneThisMonth ? `<div class="notice ok">Already inspected this month: ${esc(L.niceDate(doneThisMonth.at))} by ${esc(doneThisMonth.by)}. You can still add another inspection.</div>` : ''}
+    <div id="already"></div>${doneThisMonth ? `<div class="notice ok">Already inspected this month: ${esc(L.niceDate(doneThisMonth.at))} by ${esc(doneThisMonth.by)}. You can still add another inspection.</div>` : ''}
     <form id="ins">
       <label class="f" for="by">Your name</label><input type="text" id="by" autocomplete="name" required value="${esc(store.get('aedtrac-name'))}" placeholder="First and last name">
       ${L.CHECKS.map((c) => `<div class="check" data-k="${c.key}"><div class="q">${esc(c.label)}</div><div class="muted small">${esc(c.hint)}</div>
@@ -418,6 +461,7 @@ function formView(id) {
       <p class="muted small" id="left">Answer all ${L.CHECKS.length} checks and type your name.</p>
     </form></div>`);
   const f = app.querySelector('#ins'), go = f.querySelector('#go'), by = f.querySelector('#by');
+  if (!doneThisMonth && S.auth && !S.admin) S.auth.lastThisMonth(id).then((r) => { const el = app.querySelector('#already'); if (r && el) el.innerHTML = `<div class="notice ok">Already inspected this month: ${esc(L.niceDate(r.at))} by ${esc(r.by)}. You can still add another inspection.</div>`; }).catch(() => {});
   const check = () => { const n = L.CHECKS.filter((c) => !ans[c.key]).length; go.disabled = n > 0 || !by.value.trim(); f.querySelector('#left').textContent = n ? `${n} check${n > 1 ? 's' : ''} left.` : by.value.trim() ? '' : 'Type your name.'; };
   by.oninput = check;
   f.querySelectorAll('.check[data-k]').forEach((box) => box.addEventListener('click', (e) => {
@@ -439,7 +483,9 @@ function formView(id) {
         <p class="muted">${esc(a.site)} · ${esc(a.spot)} · ${esc(L.niceDate(rec.at))}</p></div>`);
     } catch (err) {
       go.disabled = false; go.textContent = 'Submit inspection';
-      f.querySelector('#msg').innerHTML = err?.code === 'invalid_argument'
+      f.querySelector('#msg').innerHTML = err?.code === 'invalid_argument' && S.backend === 'supa'
+        ? '<div class="notice bad">This inspection wasn\'t accepted. Reload the page and try again.</div>'
+        : err?.code === 'invalid_argument'
         ? '<div class="notice bad">Your account can\'t save inspections yet. Ask the AED program admin to add you to AEDtrac as a <b>Contributor</b>.</div>'
         : '<div class="notice bad">Could not save. Check your signal and tap Submit again.</div>';
     }
@@ -465,8 +511,8 @@ async function exportCsv(rows) {
   const name = (id) => aedById(id) || {};
   const csv = L.toCsv([['Date', 'Time', 'Building', 'Location', 'Serial #', 'Inspected by', 'Result', ...L.CHECKS.map((c) => c.label), 'New pads exp', 'New battery exp', 'Notes'],
     ...rows.map((i) => { const a = name(i.aedId); return [i.at.slice(0, 10), i.at.slice(11, 16), a.site || '', a.spot || '', a.serial || '', i.by, i.ok ? 'Passed' : 'Failed', ...L.CHECKS.map((c) => i.items?.[c.key] || ''), i.padsExp || '', i.batteryExp || '', i.notes || '']; })]);
-  const dl = await window.claude?.use?.('downloads');
-  if (dl) { try { await dl.save({ filename: `AED inspections ${S.recMonth}.csv`, data: csv }); return toast('Saved'); } catch (e) { if (e?.code === 'declined') return; } }
+  const r = await saveFile(`AED inspections ${S.recMonth}.csv`, csv, 'text/csv');
+  if (r === 'saved' || r === 'declined') return r === 'saved' && toast('Saved');
   try { await navigator.clipboard.writeText(csv); toast('Copied — paste into Excel'); } catch { toast('Downloads are not available here'); }
 }
 
@@ -528,7 +574,19 @@ async function makePdf(list, base) {
     doc.setTextColor(0); doc.setFontSize(4.6); doc.text(clip(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site.replace(/^Addison /, '') + ' · ' + a.spot, 30), x + S2 / 2, y + 0.94, { align: 'center' });
   });
   const data = doc.output('arraybuffer');
-  const dl = await window.claude?.use?.('downloads');
-  if (!dl) return toast('Downloads are not available here');
-  try { await dl.save({ filename: `AED stickers (${list.length}).pdf`, data }); toast('Sticker sheet saved'); } catch (e) { if (e?.code !== 'declined') toast('Could not save the PDF'); }
+  const r = await saveFile(`AED stickers (${list.length}).pdf`, data, 'application/pdf');
+  if (r === 'saved') toast('Sticker sheet saved'); else if (r !== 'declined') toast('Could not save the PDF');
+}
+
+/** Save a file: the Claude page's downloads capability, or a normal browser download on the permanent site. */
+async function saveFile(filename, data, type) {
+  if (S.backend === 'claude') {
+    const dl = await window.claude?.use?.('downloads');
+    if (!dl) return 'unavailable';
+    try { await dl.save({ filename, data }); return 'saved'; } catch (e) { return e?.code === 'declined' ? 'declined' : 'failed'; }
+  }
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return 'saved';
 }

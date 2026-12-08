@@ -1,0 +1,143 @@
+// Browser test of the permanent-site version (Supabase backend) with a stand-in Supabase client that
+// follows the same rules as supabase/schema.sql (anyone: read AEDs, add inspections; admins: everything).
+// Usage: node tests/supa.e2e.mjs [--shots]
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(import.meta.dirname, '..');
+const site = path.join(root, 'site');
+const shots = process.argv.includes('--shots');
+const seed = JSON.parse(fs.readFileSync(path.join(root, 'data/seed.json'), 'utf8'));
+const snake = (s) => s.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+const rows = { aeds: [], contacts: [], inspections: [], fixes: [], config: [] };
+for (const [k, v] of Object.entries(seed)) { const [t, id] = k.split('/'); rows[t].push({ id, ...Object.fromEntries(Object.entries(v).map(([a, b]) => [snake(a), b])) }); }
+rows.config.push({ id: 'app', base_url: 'https://murley21.github.io/AEDtrac/' });
+
+const server = http.createServer((req, res) => {
+  const f = path.join(site, decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/$/, '/index.html'));
+  if (!f.startsWith(site) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.json') ? 'application/json' : 'text/html' });
+  fs.createReadStream(f).pipe(res);
+}).listen(0);
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+function fake({ rows, today }) {
+  if (today) { const T = new Date(today).getTime(); const D = Date; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [T])); } static now() { return T; } }; }
+  const load = () => JSON.parse(localStorage.getItem('fake-db') || 'null') || rows;
+  const save = (d) => localStorage.setItem('fake-db', JSON.stringify(d));
+  const session = () => JSON.parse(localStorage.getItem('fake-session') || 'null');
+  const ADMINS = ['boss@example.com'];
+  const isAdmin = () => ADMINS.includes(session()?.user?.email);
+  const month = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const denied = { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
+  function exec(s) {
+    const db = load(), list = db[s.t];
+    const adminOnly = s.t !== 'aeds' && !(s.t === 'inspections' && s.op === 'insert');
+    if (s.op === 'select') {
+      if (adminOnly && !isAdmin()) return { data: s.single ? null : [], error: null };
+      const out = s.eq ? list.filter((r) => r[s.eq[0]] === s.eq[1]) : list;
+      return { data: s.single ? out[0] || null : out, error: null };
+    }
+    if (s.op === 'insert') {
+      if (s.t === 'inspections') {
+        const r = s.row, items = r.items || {};
+        const ok = db.aeds.some((a) => a.id === r.aed_id) && r.month === month() && Object.keys(items).length === 3
+          && ['ready', 'clean', 'kit'].every((k) => ['pass', 'fail'].includes(items[k])) && r.ok === ['ready', 'clean', 'kit'].every((k) => items[k] === 'pass')
+          && !r.pads_exp && !r.battery_exp && String(r.by || '').trim();
+        if (!ok) return denied;
+      } else if (!isAdmin()) return denied;
+      list.push({ id: crypto.randomUUID(), ...s.row }); save(db); window.__inserted = (window.__inserted || 0) + 1;
+      return { data: s.sel ? [{ id: 'x' }] : null, error: null };
+    }
+    if (!isAdmin()) return s.op === 'delete' ? { data: null, error: null } : { data: [], error: null };
+    if (s.op === 'upsert') { const i = list.findIndex((r) => r.id === s.row.id); if (i >= 0) list[i] = { ...list[i], ...s.row }; else list.push(s.row); save(db); return { data: [{ id: s.row.id }], error: null }; }
+    const hit = list.filter((r) => r[s.eq[0]] === s.eq[1]);
+    if (s.op === 'update') { hit.forEach((r) => Object.assign(r, s.row)); save(db); return { data: hit.map((r) => ({ id: r.id })), error: null }; }
+    if (s.op === 'delete') { db[s.t] = list.filter((r) => !hit.includes(r)); save(db); return { data: null, error: null }; }
+  }
+  const query = (t) => { const s = { t, op: 'select' }; const o = {
+    select() { s.sel = true; return o; }, eq(k, v) { s.eq = [k, v]; return o; }, maybeSingle() { s.single = true; return o; },
+    insert(r) { s.op = 'insert'; s.row = r; return o; }, upsert(r) { s.op = 'upsert'; s.row = r; return o; },
+    update(r) { s.op = 'update'; s.row = r; return o; }, delete() { s.op = 'delete'; return o; },
+    then(ok, bad) { return Promise.resolve().then(() => exec(s)).then(ok, bad); } }; return o; };
+  window.__codes = [];
+  window.supabase = { createClient: () => ({
+    from: query,
+    async rpc(name, args) {
+      if (name === 'is_admin') return { data: isAdmin(), error: null };
+      if (name === 'last_this_month') { const r = load().inspections.filter((i) => i.aed_id === args.p_aed && i.month === month()).sort((a, b) => b.at.localeCompare(a.at))[0]; return { data: r ? [{ at: r.at, by: r.by }] : [], error: null }; }
+    },
+    auth: {
+      async getSession() { return { data: { session: session() } }; },
+      async signInWithOtp({ email, options }) { if (options?.shouldCreateUser !== false) throw new Error('must not create users'); if (!ADMINS.includes(email)) return { error: { message: 'Signups not allowed for otp' } }; window.__codes.push(email); return { error: null }; },
+      async verifyOtp({ email, token }) { if (token !== '123456') return { error: { message: 'Token has expired or is invalid' } }; localStorage.setItem('fake-session', JSON.stringify({ user: { email } })); return { error: null }; },
+      async signOut() { localStorage.removeItem('fake-session'); },
+    },
+  }) };
+  window.AEDTRAC_SUPABASE = { url: 'https://example.supabase.co', anonKey: 'test-anon-key-xxxxxxxxxxxx' };
+}
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+await ctx.route(/qrcode-generator/, (r) => r.fulfill({ path: path.join(root, 'node_modules/qrcode-generator/qrcode.js'), contentType: 'text/javascript' }));
+await ctx.route(/jspdf/, (r) => r.fulfill({ path: path.join(root, 'node_modules/jspdf/dist/jspdf.umd.min.js'), contentType: 'text/javascript' }));
+await ctx.addInitScript(fake, { rows, today: '2026-12-09T10:00:00' });
+const page = await ctx.newPage();
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+let pass = 0; const ok = (m) => { pass++; console.log('  ✓ ' + m); };
+
+// 1. Anyone scans a sticker: form only, saves an inspection, can't see records or contacts
+await page.goto(base + '#aed-50683843');
+await page.waitForSelector('#ins');
+assert.equal(await page.isHidden('#tabs'), true); ok('sticker opens only the form');
+await page.fill('#by', 'Riley Medic');
+for (const [i, b] of [[0, 'pass'], [1, 'pass'], [2, 'fail']]) await page.locator('.check').nth(i).locator('.' + b).click();
+await page.fill('#notes', 'Razor missing');
+await page.click('#go'); await page.waitForSelector('.done');
+const ins = await page.evaluate(() => JSON.parse(localStorage.getItem('fake-db')).inspections);
+assert.equal(ins.length, 1); assert.equal(ins[0].aed_id, 'aed-50683843'); assert.equal(ins[0].ok, false); assert.equal(ins[0].month, '2026-12'); assert.equal('pads_exp' in ins[0], false);
+ok('anyone can save an inspection (stored with database field names)');
+await page.goto(base + '#aed-50683843'); await page.reload(); await page.waitForSelector('#already .notice');
+assert.match(await page.textContent('#already'), /Already inspected this month: Dec 9, 2026 by Riley Medic/); ok('form shows "already inspected" without opening the records');
+await page.goto(base + '#'); await page.waitForSelector('.splash');
+assert.match(await page.textContent('.splash'), /Scan an AED sticker/); ok('home page for the public: "scan a sticker" + Admin sign in');
+if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-splash.png') });
+
+// 2. Admin signs in with email + code
+await page.click('a[href="#signin"]'); await page.waitForSelector('#si1');
+await page.fill('#em', 'stranger@example.com'); await page.click('#si1 button'); await page.waitForSelector('.notice.bad');
+ok('non-admin email gets no code');
+await page.fill('#em', 'boss@example.com'); await page.click('#si1 button'); await page.waitForSelector('#si2:not([hidden])');
+await page.fill('#code', '000000'); await page.click('#si2 button'); await page.waitForSelector('.notice.bad');
+ok('wrong code refused');
+await page.fill('#code', '123456'); await page.click('#si2 button');
+await page.waitForSelector('.count'); ok('right code → admin overview');
+if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-signin-done.png'), fullPage: true });
+assert.equal(await page.isVisible('#signoutTab'), true); ok('Sign out tab shown');
+assert.equal(await page.textContent('.count.c-green b'), '1'); assert.match(await page.textContent('#board'), /1 need attention/); ok('admin sees the inspection + needs attention');
+
+// 3. Admin work: mark fixed, edit an AED, records + CSV download, sticker address
+await page.goto(base + '#edit-aed-50683843'); await page.waitForSelector('#fixbtn');
+assert.match(await page.textContent('#topSlot'), /Bryan Murley|Contact/); ok('admin sees contacts');
+await page.fill('#fixnote', 'Replaced kit'); await page.click('#fixbtn'); await page.waitForFunction(() => !document.querySelector('#fixbtn')); ok('mark fixed saved');
+await page.click('#ed summary'); await page.fill('#d-spot', 'Admin / Break Room'); await page.click('#df button[type=submit]');
+await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room'); ok('AED edit saved');
+await page.goto(base + '#records'); await page.waitForSelector('table');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+assert.match(dl.suggestedFilename(), /AED inspections 2026-12\.csv/); ok('CSV downloads as a normal file');
+await page.goto(base + '#stickers'); await page.waitForSelector('#base');
+assert.equal(await page.inputValue('#base'), 'https://murley21.github.io/AEDtrac/'); ok('sticker address read from the database');
+const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#pdf')]);
+assert.match(pdf.suggestedFilename(), /AED stickers \(40\)\.pdf/); ok('sticker PDF downloads');
+
+// 4. Sign out
+await page.click('#signoutTab'); await page.waitForSelector('a[href="#signin"]'); ok('sign out → public home page');
+await page.goto(base + '#records'); await page.waitForSelector('.splash'); ok('records hidden after sign out');
+assert.deepEqual(errors, []);
+await browser.close(); server.close();
+console.log(`\n${pass} checks passed (permanent-site version)`);
