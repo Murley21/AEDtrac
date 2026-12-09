@@ -39,3 +39,7 @@
 - Tested against the real database: public can save an inspection and see AEDs only; test rows removed.
 - 2026-12-09: owner signed in as admin on the permanent site. Old Claude preview replaced by an "AEDtrac has moved" page
   (its old data is still in the artifact database, untouched).
+
+## 2026-12-09 — admins added inside the app
+- Admin sign-in is now email + password. New Admins tab: add an admin (email + password), set a new password, remove.
+  No emails, no Supabase screens needed. Tested on the real database with throwaway accounts (deleted after).

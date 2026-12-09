@@ -30,8 +30,9 @@ function fake({ rows, today }) {
   const load = () => JSON.parse(localStorage.getItem('fake-db') || 'null') || rows;
   const save = (d) => localStorage.setItem('fake-db', JSON.stringify(d));
   const session = () => JSON.parse(localStorage.getItem('fake-session') || 'null');
-  const ADMINS = ['boss@example.com'];
-  const isAdmin = () => ADMINS.includes(session()?.user?.email);
+  const admins = () => JSON.parse(localStorage.getItem('fake-admins') || '["boss@example.com"]');
+  const pw = () => JSON.parse(localStorage.getItem('fake-pw') || '{"boss@example.com":"firstpass1"}');
+  const isAdmin = () => admins().includes(session()?.user?.email);
   const month = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const denied = { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
   function exec(s) {
@@ -64,9 +65,21 @@ function fake({ rows, today }) {
     insert(r) { s.op = 'insert'; s.row = r; return o; }, upsert(r) { s.op = 'upsert'; s.row = r; return o; },
     update(r) { s.op = 'update'; s.row = r; return o; }, delete() { s.op = 'delete'; return o; },
     then(ok, bad) { return Promise.resolve().then(() => exec(s)).then(ok, bad); } }; return o; };
-  window.__codes = [];
-  window.supabase = { createClient: () => ({
+    window.supabase = { createClient: () => ({
     from: query,
+    functions: { async invoke(name, { body }) {
+      const fail = (status, error) => ({ data: null, error: { context: { status, json: async () => ({ error }) } } });
+      if (name !== 'admins') return fail(404, 'no such function');
+      const me = session()?.user?.email; if (!me) return fail(401, 'Sign in first.'); if (!isAdmin()) return fail(403, 'Only AEDtrac admins can do this.');
+      const { action, email = '', password = '' } = body, p = pw(), a = admins();
+      if (action === 'list') return { data: { me, admins: a.slice().sort().map((e) => ({ email: e, lastSignIn: null })) }, error: null };
+      if ((action === 'add' || action === 'password') && password.length < 8) return fail(400, 'Password must be at least 8 characters.');
+      if (action === 'add') { p[email] = password; if (!a.includes(email)) a.push(email); }
+      else if (action === 'password') { if (!a.includes(email)) return fail(404, 'No admin with that email.'); p[email] = password; }
+      else if (action === 'remove') { if (email === me) return fail(400, "You can't remove yourself."); a.splice(a.indexOf(email), 1); delete p[email]; }
+      localStorage.setItem('fake-pw', JSON.stringify(p)); localStorage.setItem('fake-admins', JSON.stringify(a));
+      return { data: { ok: true }, error: null };
+    } },
     async rpc(name, args) {
       if (name === 'is_admin') return { data: isAdmin(), error: null };
       if (name === 'last_this_month') { const r = load().inspections.filter((i) => i.aed_id === args.p_aed && i.month === month()).sort((a, b) => b.at.localeCompare(a.at))[0]; return { data: r ? [{ at: r.at, by: r.by }] : [], error: null }; }
@@ -74,7 +87,7 @@ function fake({ rows, today }) {
     auth: {
       // like supabase-js: reads #access_token=… from the emailed link once, then the session is stored
       async getSession() { const m = location.hash.match(/access_token=([^&]+)/); if (m) { localStorage.setItem('fake-session', JSON.stringify({ user: { email: atob(m[1]) } })); history.replaceState(null, '', location.pathname); } return { data: { session: session() } }; },
-      async signInWithOtp({ email, options }) { if (options?.shouldCreateUser !== false) throw new Error('must not create users'); if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(options?.emailRedirectTo || '')) throw new Error('bad redirect ' + options?.emailRedirectTo); if (!ADMINS.includes(email)) return { error: { message: 'Signups not allowed for otp' } }; window.__codes.push(email); localStorage.setItem('fake-sent', email); return { error: null }; },
+      async signInWithPassword({ email, password }) { if (pw()[email] !== password) return { error: { message: 'Invalid login credentials' } }; localStorage.setItem('fake-session', JSON.stringify({ user: { email } })); return { error: null }; },
       async signOut() { localStorage.removeItem('fake-session'); },
     },
   }) };
@@ -108,16 +121,12 @@ await page.goto(base + '#'); await page.waitForSelector('.splash');
 assert.match(await page.textContent('.splash'), /Scan an AED sticker/); ok('home page for the public: "scan a sticker" + Admin sign in');
 if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-splash.png') });
 
-// 2. Admin signs in: email → sign-in link in the email → overview
+// 2. Admin signs in with email + password
 await page.click('a[href="#signin"]'); await page.waitForSelector('#si1');
-await page.fill('#em', 'stranger@example.com'); await page.click('#si1 button'); await page.waitForSelector('.notice.bad');
-ok('non-admin email gets no link');
-await page.fill('#em', 'boss@example.com'); await page.click('#si1 button'); await page.waitForSelector('.notice.ok');
-assert.equal(await page.evaluate(() => localStorage.getItem('fake-sent')), 'boss@example.com'); ok('admin email gets a sign-in link');
-await page.goto('about:blank'); await page.goto(base + '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
-await page.waitForSelector('#si1'); assert.match(await page.textContent('.notice.bad'), /expired or was already used/); ok('old link → sign-in page says send a new one');
-await page.goto('about:blank'); await page.goto(base + '#access_token=' + Buffer.from('boss@example.com').toString('base64') + '&type=magiclink');
-await page.waitForSelector('.count'); assert.match(page.url(), /#overview$/); ok('tapping the link → admin overview (token removed from the address)');
+await page.fill('#em', 'boss@example.com'); await page.fill('#pw', 'wrong-pass'); await page.click('#si1 button'); await page.waitForSelector('.notice.bad');
+ok('wrong password refused');
+await page.fill('#pw', 'firstpass1'); await page.click('#si1 button');
+await page.waitForSelector('.count'); ok('right password → admin overview');
 if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-signin-done.png'), fullPage: true });
 assert.equal(await page.isVisible('#signoutTab'), true); ok('Sign out tab shown');
 assert.equal(await page.textContent('.count.c-green b'), '1'); assert.match(await page.textContent('#board'), /1 need attention/); ok('admin sees the inspection + needs attention');
@@ -135,6 +144,27 @@ await page.goto(base + '#stickers'); await page.waitForSelector('#base');
 assert.equal(await page.inputValue('#base'), 'https://murley21.github.io/AEDtrac/'); ok('sticker address read from the database');
 const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#pdf')]);
 assert.match(pdf.suggestedFilename(), /AED stickers \(40\)\.pdf/); ok('sticker PDF downloads');
+
+// 3b. Admins page: add an admin, they sign in, set a new password, remove them
+await page.click('#adminsTab'); await page.waitForSelector('#adlist [data-em]');
+assert.match(await page.textContent('#adlist'), /boss@example\.com\s*You/); ok('Admins page lists admins (you marked)');
+await page.fill('#ad-em', 'new@example.com'); await page.fill('#ad-pw', 'short'); await page.click('#adadd button'); await page.waitForSelector('#admsg .notice.bad');
+ok('password too short refused');
+await page.fill('#ad-em', 'New@Example.com'); await page.fill('#ad-pw', 'welcome123'); await page.click('#adadd button'); await page.waitForSelector('#admsg .notice.ok');
+await page.waitForSelector('[data-em="new@example.com"]'); ok('admin added (email lowercased)');
+await page.locator('[data-em="new@example.com"] [data-act=pw]').click(); await page.fill('[data-em="new@example.com"] .pwf input', 'changed456'); await page.click('[data-em="new@example.com"] .pwf button');
+await page.waitForSelector('[data-em="new@example.com"] .notice.ok'); ok('new password set');
+assert.equal(await page.locator('[data-em="boss@example.com"] [data-act=rm]').count(), 0); ok("can't remove yourself");
+if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-admins.png'), fullPage: true });
+const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } }); await ctx2.route(/fonts\.(googleapis|gstatic)\.com|cdnjs/, (r) => r.abort());
+await ctx2.addInitScript(fake, { rows, today: '2026-12-09T10:00:00' });
+const p2 = await ctx2.newPage(); await p2.goto(base + '#'); await p2.evaluate((v) => { for (const k of Object.keys(v)) localStorage.setItem(k, v[k]); }, await page.evaluate(() => ({ 'fake-db': localStorage.getItem('fake-db'), 'fake-admins': localStorage.getItem('fake-admins'), 'fake-pw': localStorage.getItem('fake-pw') })));
+await p2.goto(base + '#signin'); await p2.reload(); await p2.waitForSelector('#si1');
+await p2.fill('#em', 'new@example.com'); await p2.fill('#pw', 'changed456'); await p2.click('#si1 button'); await p2.waitForSelector('.count');
+ok('the new admin signs in on their own phone'); await ctx2.close();
+page.once('dialog', (d) => d.accept());
+await page.locator('[data-em="new@example.com"] [data-act=rm]').click(); await page.waitForFunction(() => !document.querySelector('[data-em="new@example.com"]'));
+ok('admin removed');
 
 // 4. Sign out
 await page.click('#signoutTab'); await page.waitForSelector('a[href="#signin"]'); ok('sign out → public home page');

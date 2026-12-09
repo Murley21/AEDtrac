@@ -70,9 +70,14 @@ export async function connect(cfg) {
       const r = await sb.rpc('is_admin');
       return r.data === true;
     },
-    // shouldCreateUser:false — only emails already set up in Supabase get a code
     linkError,
-    async sendLink(email) { const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; },
+    async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; },
+    // the "admins" function on Supabase (supabase/functions/admins) adds/removes admins and sets passwords
+    async admins(action, args = {}) {
+      const { data, error } = await sb.functions.invoke('admins', { body: { action, ...args } });
+      if (error) { let msg = ''; try { msg = (await error.context.json()).error; } catch {} throw new Error(msg || "Couldn't reach AEDtrac. Check your signal and try again."); }
+      return data;
+    },
     async signOut() { await sb.auth.signOut(); },
     async lastThisMonth(aedId) { const { data } = await sb.rpc('last_this_month', { p_aed: aedId }); return data?.[0] || null; },
   };

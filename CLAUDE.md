@@ -33,10 +33,11 @@ programming experience, works from an iPhone + Chromebook). Separate from Murley
   `supabase/test_schema.sh` (`npm run test:db`, local Postgres 16), `site/supa.js` (same `db.doc/collection`
   shape as the artifact database; polls every 30 s), `scripts/to_sql.py` (artifact dump → SQL),
   `scripts/build_docs.py` (site + config.js → docs/). app.js uses Supabase when `window.AEDTRAC_SUPABASE` is set,
-  else the Claude artifact database. Admin sign-in = email → tap the emailed sign-in LINK (free plan can't change the email to show a code; `#signin`,
-  `#signout`, landing `#access_token=…` → `#overview`); no new sign-ups: an admin = a user added in Supabase
-  (Authentication → Users) AND a row in `admins`. Free email: ~2 emails/hour. The public can't read inspections
-  (app only loads them for admins on the permanent site).
+  else the Claude artifact database. Admin sign-in = EMAIL + PASSWORD (owner 2026-12-09: "Why cant i just login as an admin and create new users").
+  Admins page (`#admins`, supa only): list, Add admin (email + password the admin gives them), Set new password,
+  Remove (not yourself). Done by the Supabase Edge Function `supabase/functions/admins` (holds the server key; checks the
+  caller is in `admins`). Deploy: Management API `functions/deploy?slug=admins`. Forgot password = another admin sets one.
+  The public can't read inspections (app only loads them for admins on the permanent site).
   Never put the service_role key or the database password in the site or the chat.
 - Database (artifact `db`): aeds/<id> (read view, write admin), inspections/<id> (read+write interact),
   fixes, contacts, config/app {baseUrl} (admin only). Inspectors must be Contributors to save.

@@ -48,7 +48,7 @@ function listen(path, onDocs) {
 }
 async function start() {
   const cl = window.claude, cfg = window.AEDTRAC_SUPABASE;
-  if (cfg?.url) { // the permanent site: Supabase database, admin signs in with an emailed link
+  if (cfg?.url) { // the permanent site: Supabase database, admins sign in with email + password
     S.backend = 'supa';
     try { const { connect } = await import('./supa.js'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
     catch { S.db = null; }
@@ -79,7 +79,7 @@ function view() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('aed-')) return { name: 'form', id: h };
   if (h.startsWith('edit-')) return { name: 'edit', id: h.slice(5) };
-  if (['aeds', 'records', 'stickers', 'new', 'signin', 'signout'].includes(h)) return { name: h };
+  if (['aeds', 'records', 'stickers', 'new', 'signin', 'signout', 'admins'].includes(h)) return { name: h };
   return { name: 'overview' };
 }
 function route() { S.drawn = ''; scrollTo(0, 0); refresh(); }
@@ -90,6 +90,7 @@ function refresh() {
   const adminView = v.name !== 'form';
   tabs.hidden = !(S.admin && adminView);
   document.getElementById('signoutTab').hidden = !(S.backend === 'supa' && S.admin);
+  document.getElementById('adminsTab').hidden = !(S.backend === 'supa' && S.admin);
   for (const a of tabs.querySelectorAll('a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (v.name === 'edit' || v.name === 'new' ? 'aeds' : v.name));
   if (tabs.querySelector('[aria-current]')) tabs.querySelector('[aria-current]').setAttribute('aria-current', 'page');
   if (v.name === 'signin' && S.backend === 'supa') return once(v, signinView);
@@ -102,6 +103,7 @@ function refresh() {
   if (v.name === 'aeds') return draw(listView());
   if (v.name === 'records') return draw(recordsView());
   if (v.name === 'stickers') return once(v, stickersView);
+  if (v.name === 'admins' && S.backend === 'supa') return once(v, adminsView);
   if (v.name === 'edit') return editView(v.id);
   if (v.name === 'new') return once(v, () => detailsForm(null));
 }
@@ -118,27 +120,72 @@ function splash() {
   ${S.backend === 'supa' ? (S.email ? `<p class="muted small">Signed in as ${esc(S.email)}, which is not an AEDtrac admin. <a href="#signout">Sign out</a></p>` : '<p><a class="btn" href="#signin">Admin sign in</a></p>') : ''}</div>`;
 }
 
-// ---------- admin sign-in (permanent site): email, then tap the sign-in link in the email ----------
+// ---------- admin sign-in (permanent site): email + password; admins are added on the Admins page ----------
 function signinView() {
   if (S.admin) { location.hash = 'overview'; return; }
-  const linkErr = S.linkError;
-  draw(`<div class="form"><div class="aedhead">${heartSvg()}<div><h1>Admin sign in</h1><div class="muted">We'll email you a sign-in link.</div></div></div>
-    ${linkErr ? `<div class="notice bad">That sign-in link didn't work${linkErr === 'expired' ? ' — it expired or was already used' : ''}. Send a new one.</div>` : ''}
-    <form id="si1"><label class="f" for="em">Email</label><input type="text" id="em" inputmode="email" autocomplete="email" value="${esc(store.get('aedtrac-admin-email'))}">
-      <p><button class="btn pri" style="width:100%">Email me a sign-in link</button></p></form>
-    <div id="simsg"></div><p><a href="#">‹ Back</a></p></div>`);
-  S.linkError = '';
+  draw(`<div class="form"><div class="aedhead">${heartSvg()}<div><h1>Admin sign in</h1><div class="muted">For AEDtrac admins. Inspectors don't sign in — just scan the sticker.</div></div></div>
+    <form id="si1"><label class="f" for="em">Email</label><input type="text" id="em" inputmode="email" autocomplete="username" autocapitalize="off" value="${esc(store.get('aedtrac-admin-email'))}">
+      <label class="f" for="pw">Password</label><input type="password" id="pw" autocomplete="current-password">
+      <p><button class="btn pri" style="width:100%">Sign in</button></p></form>
+    <div id="simsg"></div><p class="muted small">Forgot your password? Ask another AEDtrac admin to set a new one on the Admins page.</p><p><a href="#">‹ Back</a></p></div>`);
   const msg = (h) => { app.querySelector('#simsg').innerHTML = h; };
   const f1 = app.querySelector('#si1');
   f1.onsubmit = async (e) => {
     e.preventDefault();
-    const email = f1.querySelector('#em').value.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return msg('<div class="notice bad">Type your email address.</div>');
-    const b = f1.querySelector('button'); b.disabled = true; b.textContent = 'Sending…';
-    try { await S.auth.sendLink(email); store.set('aedtrac-admin-email', email); f1.hidden = true; msg(`<div class="notice ok">Sign-in link sent to ${esc(email)}. Open the email on this phone and tap the link. It can take a minute — check spam too. The link works for 15 minutes.</div>`); }
-    catch { msg('<div class="notice bad">Couldn\'t send a link. Only AEDtrac admins can sign in — or too many links were sent; wait an hour.</div>'); }
-    b.disabled = false; b.textContent = 'Email me a sign-in link';
+    const email = f1.querySelector('#em').value.trim().toLowerCase(), pw = f1.querySelector('#pw').value;
+    if (!/^[^@\s]+@[^@\s]+$/.test(email) || !pw) return msg('<div class="notice bad">Type your email and password.</div>');
+    const b = f1.querySelector('button'); b.disabled = true; b.textContent = 'Signing in…';
+    try { await S.auth.signIn(email, pw); store.set('aedtrac-admin-email', email); location.hash = 'overview'; location.reload(); }
+    catch { b.disabled = false; b.textContent = 'Sign in'; msg('<div class="notice bad">Wrong email or password.</div>'); }
   };
+}
+
+// ---------- admins (permanent site): list, add, new password, remove ----------
+function adminsView() {
+  draw(`<h1>Admins</h1><p class="muted">Admins sign in at <b>${esc(location.origin + location.pathname)}#signin</b> with their email and the password you set here. Inspectors don't need an account.</p>
+    <div id="adlist"><p class="muted">Loading admins…</p></div>
+    <form id="adadd" class="form" style="margin-top:18px"><h2>Add admin</h2>
+      <label class="f" for="ad-em">Email</label><input type="text" id="ad-em" inputmode="email" autocapitalize="off" autocomplete="off">
+      <label class="f" for="ad-pw">Password (at least 8 characters — give it to them)</label><input type="text" id="ad-pw" autocapitalize="off" autocomplete="off">
+      <p><button class="btn pri" style="width:100%">Add admin</button></p><div id="admsg"></div></form>`);
+  const list = app.querySelector('#adlist');
+  const say = (el, ok, text) => { el.innerHTML = `<div class="notice ${ok ? 'ok' : 'bad'}">${esc(text)}</div>`; };
+  async function load() {
+    try {
+      const { me, admins } = await S.auth.admins('list');
+      list.innerHTML = admins.map((a) => `<div class="card" style="margin:8px 0;padding:12px" data-em="${esc(a.email)}">
+        <div><b>${esc(a.email)}</b>${a.email === me ? ' <span class="chip">You</span>' : ''}</div>
+        <div class="small muted">${a.lastSignIn ? 'Last signed in ' + esc(L.niceDate(a.lastSignIn.slice(0, 10))) : 'Never signed in'}</div>
+        <p style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0"><button type="button" class="btn sm" data-act="pw">${a.email === me ? 'Change my password' : 'Set new password'}</button>
+        ${a.email === me ? '' : '<button type="button" class="btn sm" data-act="rm">Remove</button>'}</p><div class="rowmsg"></div></div>`).join('');
+    } catch (e) { say(list, false, e.message); }
+  }
+  list.onclick = async (e) => {
+    const btn = e.target.closest('button[data-act]'); if (!btn) return;
+    const row = btn.closest('[data-em]'), email = row.dataset.em, out = row.querySelector('.rowmsg');
+    if (btn.dataset.act === 'pw') {
+      out.innerHTML = `<form class="pwf" style="margin-top:8px"><label class="f">New password (at least 8 characters)</label><input type="text" autocapitalize="off" autocomplete="off">
+        <p><button class="btn pri sm">Save password</button></p></form>`;
+      const f = out.querySelector('form'); f.querySelector('input').focus();
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); const pw = f.querySelector('input').value;
+        try { await S.auth.admins('password', { email, password: pw }); say(out, true, `Password changed for ${email}.`); } catch (err) { say(out, false, err.message); }
+      };
+    } else if (confirm(`Remove ${email}? They won't be able to sign in any more.`)) {
+      btn.disabled = true;
+      try { await S.auth.admins('remove', { email }); load(); } catch (err) { btn.disabled = false; say(out, false, err.message); }
+    }
+  };
+  const f = app.querySelector('#adadd');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const email = f.querySelector('#ad-em').value.trim().toLowerCase(), password = f.querySelector('#ad-pw').value;
+    const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Adding…';
+    try { await S.auth.admins('add', { email, password }); say(f.querySelector('#admsg'), true, `${email} can now sign in with that password.`); f.querySelector('#ad-em').value = ''; f.querySelector('#ad-pw').value = ''; load(); }
+    catch (err) { say(f.querySelector('#admsg'), false, err.message); }
+    b.disabled = false; b.textContent = 'Add admin';
+  };
+  load();
 }
 
 // ---------- overview ----------
