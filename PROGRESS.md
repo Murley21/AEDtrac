@@ -37,3 +37,5 @@
 - Copied 40 AEDs, 20 contacts and the sticker address (no inspections had been saved yet).
 - Admin sign-in: type your email → tap the link in the email (free plan sends links, not codes).
 - Tested against the real database: public can save an inspection and see AEDs only; test rows removed.
+- 2026-12-09: owner signed in as admin on the permanent site. Old Claude preview replaced by an "AEDtrac has moved" page
+  (its old data is still in the artifact database, untouched).
