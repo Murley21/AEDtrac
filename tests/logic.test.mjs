@@ -41,7 +41,8 @@ test('expiration tones and current dates', () => {
   assert.equal(L.expTone('2027-01-20', '2026-12-07'), 'soon');
   assert.equal(L.expTone('2028-01-27', '2026-12-07'), 'ok');
   const a = { id: 'a1', padsExp: '2026-12-01' };
-  assert.equal(L.currentExp(a, [{ aedId: 'a1', at: '2026-12-05T10:00', padsExp: '2028-06-30' }], 'padsExp'), '2028-06-30');
+  assert.equal(L.currentExp(a, [{ aedId: 'a1', at: '2026-12-05T10:00', padsExp: '2028-06-30' }], 'padsExp'), '2026-12-01');   // the AED's own date wins
+  assert.equal(L.currentExp({ id: 'a2' }, [], 'batteryExp'), '');
 });
 test('worst color and CSV', () => {
   assert.equal(L.worst(['green', 'yellow', 'gray']), 'yellow');

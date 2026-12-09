@@ -410,8 +410,11 @@ function editView(id) {
     <div class="aedhead">${heartSvg()}<div><h1>${esc(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site)}</h1><div class="muted">${esc(a.spot)} · ${esc(a.model)} · S/N ${esc(a.serial)}</div></div></div>
     <div class="row">${statusChip(st)}${at ? '<span class="chip attn">⚠ Needs attention</span>' : ''}${expChips(a)}</div>
     <div class="grid2" style="margin-top:14px">
-      <div class="card"><div class="muted small">Pads expire</div><div class="cond" style="font-size:24px">${esc(L.niceDate(L.currentExp(a, S.insp, 'padsExp')) || '—')}</div></div>
-      <div class="card"><div class="muted small">Battery expires</div><div class="cond" style="font-size:24px">${esc(L.niceDate(L.currentExp(a, S.insp, 'batteryExp')) || '—')}</div></div></div>
+      ${[['padsExp', 'Pads expire'], ['batteryExp', 'Battery expires']].map(([f, label]) => S.expEdit === a.id + f
+        ? `<form class="card expf" data-f="${f}"><label class="f" for="exp-in">${label}</label><input type="date" id="exp-in" value="${esc(a[f])}">
+            <p class="row" style="margin:10px 0 0"><button class="btn pri sm">Save</button><button type="button" class="btn sm" data-x>Cancel</button></p></form>`
+        : `<div class="card"><div class="muted small">${label}</div><div class="cond" style="font-size:24px">${esc(L.niceDate(a[f]) || '—')}</div>
+            <p style="margin:8px 0 0"><button type="button" class="btn sm" data-exp="${f}">Change</button></p></div>`).join('')}</div>
     ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${esc(a.address)}${c.name || c.phone ? `<br><b>Contact:</b> ${esc(c.name)} ${esc(c.phone)}` : ''}</p>` : ''}
     ${at ? `<div class="notice warn" style="margin-top:16px"><h3>Needs attention</h3><p style="margin:6px 0">Failed on ${esc(L.niceDate(at.at))} (${esc(at.by)}): <b>${esc(L.failedLabels(at).join(', '))}</b>${at.notes ? '<br>Notes: ' + esc(at.notes) : ''}</p>
       <label class="f" for="fixnote">What was done to fix it?</label><textarea id="fixnote" placeholder="e.g. Replaced rescue kit"></textarea><p><button class="btn dark" id="fixbtn">Mark fixed</button></p></div>` : ''}
@@ -423,7 +426,12 @@ function editView(id) {
          ${h.notes ? `<div class="small" style="margin-top:6px">${esc(h.notes)}</div>` : ''}${h.padsExp ? `<div class="small muted">New pads, expire ${esc(L.niceDate(h.padsExp))}</div>` : ''}${h.batteryExp ? `<div class="small muted">New battery, expires ${esc(L.niceDate(h.batteryExp))}</div>` : ''}</div>`).join('') || '<p class="muted">No inspections yet.</p>'}</div>
     <div id="detailsSlot"></div>`;
   // keep typing intact: redraw only the top part when data changes
-  if (S.drawn === k) { const note = app.querySelector('#fixnote')?.value; app.querySelector('#topSlot').innerHTML = top; const n = app.querySelector('#fixnote'); if (n && note) n.value = note; }
+  if (S.drawn === k) {
+    const note = app.querySelector('#fixnote')?.value, typed = app.querySelector('#exp-in')?.value;
+    app.querySelector('#topSlot').innerHTML = top;
+    const n = app.querySelector('#fixnote'); if (n && note) n.value = note;
+    const d = app.querySelector('#exp-in'); if (d && typed !== undefined) d.value = typed;
+  }
   else { S.drawn = k; app.innerHTML = `<div id="topSlot">${top}</div><details class="card" style="margin-top:24px" id="ed"><summary>Edit details</summary><div id="formSlot"></div></details>`; detailsForm(a, app.querySelector('#formSlot')); }
   app.querySelector('#fixbtn')?.addEventListener('click', async (e) => {
     const note = app.querySelector('#fixnote').value.trim();
@@ -432,6 +440,20 @@ function editView(id) {
     try { await S.db.collection('fixes').add({ aedId: a.id, at: nowStamp(), note, inspectionId: at._id }); toast('Marked fixed'); } catch { e.target.disabled = false; toast('Could not save — try again'); }
   });
   app.querySelector('#stk').onclick = () => { S.sel = new Set([a.id]); location.hash = 'stickers'; };
+  // pad / battery dates: "Change" → date box → Save (admins only; inspectors just see the dates)
+  for (const b of app.querySelectorAll('[data-exp]')) b.onclick = () => { S.expEdit = a.id + b.dataset.exp; editView(id); app.querySelector('#exp-in')?.focus(); };
+  const ef = app.querySelector('.expf');
+  if (ef) {
+    ef.querySelector('[data-x]').onclick = () => { S.expEdit = ''; editView(id); };
+    ef.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = ef.dataset.f, val = ef.querySelector('#exp-in').value;
+      if (val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) return toast('Pick a date');
+      ef.querySelector('button').disabled = true;
+      try { await S.db.doc('aeds/' + a.id).update({ [f]: val }); S.expEdit = ''; toast(f === 'padsExp' ? 'Pad date saved' : 'Battery date saved'); }
+      catch { ef.querySelector('button').disabled = false; toast('Could not save — try again'); }
+    };
+  }
 }
 
 function detailsForm(a, slot) {
@@ -445,8 +467,8 @@ function detailsForm(a, slot) {
     <div><label class="f" for="d-address">Address</label><input type="text" id="d-address" value="${esc(a.address)}"></div>
     <div><label class="f" for="d-model">Model</label><input type="text" id="d-model" value="${esc(a.model)}"></div>
     <div><label class="f" for="d-serial">Serial #</label><input type="text" id="d-serial" required value="${esc(a.serial)}"${isNew ? '' : ' readonly'}></div>
-    <div><label class="f" for="d-pads">Pads expiration</label><input type="date" id="d-pads" value="${esc(a.padsExp)}"></div>
-    <div><label class="f" for="d-batt">Battery expiration</label><input type="date" id="d-batt" value="${esc(a.batteryExp)}"></div>
+    ${isNew ? `<div><label class="f" for="d-pads">Pads expiration</label><input type="date" id="d-pads" value="${esc(a.padsExp)}"></div>
+    <div><label class="f" for="d-batt">Battery expiration</label><input type="date" id="d-batt" value="${esc(a.batteryExp)}"></div>` : ''}
     <div><label class="f" for="d-cname">Contact name</label><input type="text" id="d-cname" value="${esc(c.name)}"></div>
     <div><label class="f" for="d-cphone">Contact phone</label><input type="text" id="d-cphone" value="${esc(c.phone)}"></div>
     <div style="grid-column:1/-1" class="row"><button class="btn pri" type="submit">${isNew ? 'Add AED' : 'Save changes'}</button>${isNew ? '' : '<button class="btn" type="button" id="del">Delete AED…</button>'}<span id="delask"></span></div>
@@ -459,7 +481,7 @@ function detailsForm(a, slot) {
     if (!serial || !v('site') || !v('spot')) return toast('Fill in building, location and serial #');
     const id = isNew ? 'aed-' + serial : a.id;
     if (isNew && aedById(id)) return toast('An AED with that serial # is already in the list');
-    const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, padsExp: v('pads'), batteryExp: v('batt') };
+    const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: v('pads'), batteryExp: v('batt') } : {}) };
     if (rec.kind === 'building' && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
       const same = S.aeds.find((x) => x.address === rec.address && typeof x.lat === 'number' && x.id !== id);
       if (same) Object.assign(rec, { lat: same.lat, lng: same.lng });

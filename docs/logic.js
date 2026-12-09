@@ -81,9 +81,8 @@ export function failedLabels(insp) {
 }
 
 /** Current pad / battery expiration: newest date typed on an inspection, else the AED record. */
-export function currentExp(aed, inspections, field) {
-  const i = inspections.filter((x) => x.aedId === aed.id && x[field]).sort(byNewest)[0];
-  return i ? i[field] : aed[field] || '';
+export function currentExp(aed, inspections, field) {   // admins keep the date on the AED itself
+  return aed[field] || '';
 }
 
 /** 'expired' | 'soon' (within 60 days) | 'ok' | '' (no date) */

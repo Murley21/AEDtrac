@@ -137,6 +137,11 @@ assert.match(await page.textContent('#topSlot'), /Bryan Murley|Contact/); ok('ad
 await page.fill('#fixnote', 'Replaced kit'); await page.click('#fixbtn'); await page.waitForFunction(() => !document.querySelector('#fixbtn')); ok('mark fixed saved');
 await page.click('#ed summary'); await page.fill('#d-spot', 'Admin / Break Room'); await page.click('#df button[type=submit]');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room'); ok('AED edit saved');
+await page.click('[data-exp=padsExp]'); await page.fill('#exp-in', '2029-03-31'); await page.click('.expf button');
+await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').pads_exp === '2029-03-31');
+await page.waitForFunction(() => !document.querySelector('.expf') && /Mar 31, 2029/.test(document.querySelector('#topSlot').textContent)); ok('admin changes the pad date');
+await page.click('[data-exp=batteryExp]'); await page.click('.expf [data-x]'); await page.waitForFunction(() => !document.querySelector('.expf')); ok('Cancel leaves the battery date alone');
+await page.goto(base + '#aed-50683843'); await page.waitForSelector('#ins'); assert.match(await page.textContent('#app'), /Pads expire: Mar 31, 2029/); ok('inspection form shows the new pad date');
 await page.goto(base + '#records'); await page.waitForSelector('table');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
 assert.match(dl.suggestedFilename(), /AED inspections 2026-12\.csv/); ok('CSV downloads as a normal file');

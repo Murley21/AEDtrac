@@ -126,7 +126,7 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓ ' + m); };
   await page.fill('#fixnote', 'Replaced rescue kit'); await page.click('#fixbtn');
   await page.waitForFunction(() => !document.querySelector('#fixbtn')); ok('mark fixed clears needs attention');
   await page.goto(base + '#aeds'); await page.click('[data-f="exp"]');
-  assert.equal(await page.locator('.list .item').count(), 1); ok('pads typed on an inspection (expiring) flagged');
+  assert.equal(await page.locator('.list .item').count(), 0); ok("an old inspection's pad date doesn't override the AED's own date");
   await page.goto(base + '#records'); await page.waitForSelector('table');
   assert.equal(await page.locator('tbody tr').count(), 2); ok('records list this month');
   await page.click('#csv'); await page.waitForFunction(() => window.__saved.length === 1); ok('CSV export');
