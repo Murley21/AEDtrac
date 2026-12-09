@@ -148,11 +148,15 @@ assert.match(pdf.suggestedFilename(), /AED stickers \(40\)\.pdf/); ok('sticker P
 // 3b. Admins page: add an admin, they sign in, set a new password, remove them
 await page.click('#adminsTab'); await page.waitForSelector('#adlist [data-em]');
 assert.match(await page.textContent('#adlist'), /boss@example\.com\s*You/); ok('Admins page lists admins (you marked)');
-await page.fill('#ad-em', 'new@example.com'); await page.fill('#ad-pw', 'short'); await page.click('#adadd button'); await page.waitForSelector('#admsg .notice.bad');
+await page.fill('#ad-em', 'new@example.com'); await page.fill('#ad-pw', 'short'); await page.fill('#ad-pw2', 'short'); await page.click('#adadd button'); await page.waitForSelector('#admsg .notice.bad');
 ok('password too short refused');
-await page.fill('#ad-em', 'New@Example.com'); await page.fill('#ad-pw', 'welcome123'); await page.click('#adadd button'); await page.waitForSelector('#admsg .notice.ok');
+await page.fill('#ad-em', 'New@Example.com'); await page.fill('#ad-pw', 'welcome123'); await page.fill('#ad-pw2', 'welcome124'); await page.click('#adadd button');
+assert.match(await page.textContent('#admsg'), /don't match/); ok('add admin: passwords must match');
+await page.fill('#ad-pw2', 'welcome123'); await page.click('#adadd button'); await page.waitForSelector('#admsg .notice.ok');
 await page.waitForSelector('[data-em="new@example.com"]'); ok('admin added (email lowercased)');
-await page.locator('[data-em="new@example.com"] [data-act=pw]').click(); await page.fill('[data-em="new@example.com"] .pwf input', 'changed456'); await page.click('[data-em="new@example.com"] .pwf button');
+await page.locator('[data-em="new@example.com"] [data-act=pw]').click(); await page.fill('[data-em="new@example.com"] .pw1', 'changed456'); await page.fill('[data-em="new@example.com"] .pw2', 'changed457'); await page.click('[data-em="new@example.com"] .pwf button');
+await page.waitForSelector('[data-em="new@example.com"] .notice.bad'); ok('new password: must match');
+await page.fill('[data-em="new@example.com"] .pw2', 'changed456'); await page.click('[data-em="new@example.com"] .pwf button');
 await page.waitForSelector('[data-em="new@example.com"] .notice.ok'); ok('new password set');
 assert.equal(await page.locator('[data-em="boss@example.com"] [data-act=rm]').count(), 0); ok("can't remove yourself");
 if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-admins.png'), fullPage: true });

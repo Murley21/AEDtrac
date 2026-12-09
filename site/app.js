@@ -146,7 +146,8 @@ function adminsView() {
     <div id="adlist"><p class="muted">Loading admins…</p></div>
     <form id="adadd" class="form" style="margin-top:18px"><h2>Add admin</h2>
       <label class="f" for="ad-em">Email</label><input type="text" id="ad-em" inputmode="email" autocapitalize="off" autocomplete="off">
-      <label class="f" for="ad-pw">Password (at least 8 characters — give it to them)</label><input type="text" id="ad-pw" autocapitalize="off" autocomplete="off">
+      <label class="f" for="ad-pw">Password (at least 8 characters — give it to them)</label><input type="password" id="ad-pw" autocapitalize="off" autocomplete="new-password">
+      <label class="f" for="ad-pw2">Confirm password</label><input type="password" id="ad-pw2" autocapitalize="off" autocomplete="new-password">
       <p><button class="btn pri" style="width:100%">Add admin</button></p><div id="admsg"></div></form>`);
   const list = app.querySelector('#adlist');
   const say = (el, ok, text) => { el.innerHTML = `<div class="notice ${ok ? 'ok' : 'bad'}">${esc(text)}</div>`; };
@@ -164,11 +165,13 @@ function adminsView() {
     const btn = e.target.closest('button[data-act]'); if (!btn) return;
     const row = btn.closest('[data-em]'), email = row.dataset.em, out = row.querySelector('.rowmsg');
     if (btn.dataset.act === 'pw') {
-      out.innerHTML = `<form class="pwf" style="margin-top:8px"><label class="f">New password (at least 8 characters)</label><input type="text" autocapitalize="off" autocomplete="off">
+      out.innerHTML = `<form class="pwf" style="margin-top:8px"><label class="f">New password (at least 8 characters)</label><input type="password" class="pw1" autocapitalize="off" autocomplete="new-password">
+        <label class="f">Confirm new password</label><input type="password" class="pw2" autocapitalize="off" autocomplete="new-password">
         <p><button class="btn pri sm">Save password</button></p></form>`;
-      const f = out.querySelector('form'); f.querySelector('input').focus();
+      const f = out.querySelector('form'); f.querySelector('.pw1').focus();
       f.onsubmit = async (ev) => {
-        ev.preventDefault(); const pw = f.querySelector('input').value;
+        ev.preventDefault(); const pw = f.querySelector('.pw1').value;
+        if (pw !== f.querySelector('.pw2').value) return say(out.querySelector('.pwmsg') || out.appendChild(Object.assign(document.createElement('div'), { className: 'pwmsg' })), false, "The two passwords don't match.");
         try { await S.auth.admins('password', { email, password: pw }); say(out, true, `Password changed for ${email}.`); } catch (err) { say(out, false, err.message); }
       };
     } else if (confirm(`Remove ${email}? They won't be able to sign in any more.`)) {
@@ -180,8 +183,9 @@ function adminsView() {
   f.onsubmit = async (e) => {
     e.preventDefault();
     const email = f.querySelector('#ad-em').value.trim().toLowerCase(), password = f.querySelector('#ad-pw').value;
+    if (password !== f.querySelector('#ad-pw2').value) return say(f.querySelector('#admsg'), false, "The two passwords don't match.");
     const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Adding…';
-    try { await S.auth.admins('add', { email, password }); say(f.querySelector('#admsg'), true, `${email} can now sign in with that password.`); f.querySelector('#ad-em').value = ''; f.querySelector('#ad-pw').value = ''; load(); }
+    try { await S.auth.admins('add', { email, password }); say(f.querySelector('#admsg'), true, `${email} can now sign in with that password.`); f.querySelector('#ad-em').value = ''; f.querySelector('#ad-pw').value = ''; f.querySelector('#ad-pw2').value = ''; load(); }
     catch (err) { say(f.querySelector('#admsg'), false, err.message); }
     b.disabled = false; b.textContent = 'Add admin';
   };
