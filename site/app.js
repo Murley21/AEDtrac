@@ -473,7 +473,7 @@ function detailsForm(a, slot) {
     <div><label class="f" for="d-spot">Location (e.g. Front Desk, Squad car 3005)</label><input type="text" id="d-spot" required value="${esc(a.spot)}"></div>
     <div><label class="f" for="d-address">Address</label><input type="text" id="d-address" value="${esc(a.address)}"></div>
     <div><label class="f" for="d-model">Model</label><input type="text" id="d-model" value="${esc(a.model)}"></div>
-    <div><label class="f" for="d-serial">Serial #</label><input type="text" id="d-serial" required value="${esc(a.serial)}"${isNew ? '' : ' readonly'}>${isNew ? '' : '<div class="small muted">Can\'t be changed — the sticker is tied to it. For a new AED, add it and print a new sticker.</div>'}</div>
+    <div><label class="f" for="d-serial">Serial #</label><input type="text" id="d-serial" required value="${esc(a.serial)}"></div>
     ${isNew ? `<div><label class="f" for="d-pads">Pads expiration</label><input type="date" id="d-pads" value="${esc(a.padsExp)}"></div>
     <div><label class="f" for="d-batt">Battery expiration</label><input type="date" id="d-batt" value="${esc(a.batteryExp)}"></div>` : ''}
     <div><label class="f" for="d-cname">Contact name</label><input type="text" id="d-cname" value="${esc(c.name)}"></div>
@@ -487,7 +487,7 @@ function detailsForm(a, slot) {
     const serial = v('serial').replace(/[^A-Za-z0-9-]/g, '');
     if (!serial || !v('site') || !v('spot')) return toast('Fill in building, location and serial #');
     const id = isNew ? 'aed-' + serial : a.id;
-    if (isNew && aedById(id)) return toast('An AED with that serial # is already in the list');
+    if ((isNew && aedById(id)) || S.aeds.some((x) => x.id !== id && x.serial === serial)) return toast('Another AED already has that serial #');
     const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: v('pads'), batteryExp: v('batt') } : {}) };
     if (rec.kind === 'building' && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
       const same = S.aeds.find((x) => x.address === rec.address && typeof x.lat === 'number' && x.id !== id);

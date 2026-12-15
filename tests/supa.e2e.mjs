@@ -136,8 +136,10 @@ await page.goto(base + '#edit-aed-50683843'); await page.waitForSelector('#fixbt
 assert.match(await page.textContent('#topSlot'), /Bryan Murley|Contact/); ok('admin sees contacts');
 await page.fill('#fixnote', 'Replaced kit'); await page.click('#fixbtn'); await page.waitForFunction(() => !document.querySelector('#fixbtn')); ok('mark fixed saved');
 await page.click('[data-edit=site]'); assert.equal(await page.evaluate(() => document.querySelector('#ed').open && document.activeElement.id), 'd-site'); ok('Edit button opens the details at the name');
-await page.fill('#d-spot', 'Admin / Break Room'); await page.click('#df button[type=submit]');
-await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room'); ok('AED edit saved');
+await page.fill('#d-spot', 'Admin / Break Room'); await page.fill('#d-serial', 'NEW-777'); await page.click('#df button[type=submit]');
+await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room' && JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').serial === 'NEW-777'); ok('serial # can be changed (sticker link stays the same)');
+await page.goto(base + '#aed-50683843'); await page.waitForSelector('#ins'); assert.match(await page.textContent('#app'), /NEW-777/); ok('old sticker still opens the form, with the new serial #');
+await page.goto(base + '#edit-aed-50683843'); await page.waitForSelector('#fixbtn, #ed'); ok('AED edit saved');
 await page.click('[data-exp=padsExp]'); await page.fill('#exp-in', '2029-03-31'); await page.click('.expf button');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').pads_exp === '2029-03-31');
 await page.waitForFunction(() => !document.querySelector('.expf') && /Mar 31, 2029/.test(document.querySelector('#topSlot').textContent)); ok('admin changes the pad date');
