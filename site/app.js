@@ -38,6 +38,9 @@ function expChips(a) {
   }
   return h;
 }
+// address → link that opens Apple Maps on iPhone/iPad/Mac, Google Maps everywhere else
+const mapsUrl = (addr) => (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query=') + encodeURIComponent(addr);
+const addrLink = (addr) => addr ? `<a href="${esc(mapsUrl(addr))}" target="_blank" rel="noopener">${esc(addr)}</a>` : '';
 const statusChip = (st) => `<span class="chip c-${st.color}"><span class="dot"></span>${esc(st.label)}</span>`;
 const heartSvg = (color = '#d7262e') => `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="${color}"/><path d="M32 52C17 41 10 34 10 24c0-6.6 5-11 11-11 4.6 0 8 2.6 11 6.4C35 15.6 38.4 13 43 13c6 0 11 4.4 11 11 0 10-7 17-22 28z" fill="#fff"/><path d="M15 31h9l3-7 5 15 4-10 3 2h10" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
@@ -310,7 +313,7 @@ function makeMap() {
     if (!gp) { slot.innerHTML = ''; open = null; return; }
     const sites = [...new Set(gp.list.map((a) => a.site))];
     slot.innerHTML = `<div class="pop"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h3>${esc(sites.join(' · '))}</h3><button class="btn sm" data-close aria-label="Close">✕</button></div>
-      <div class="muted small" style="margin:4px 0 10px">${esc(gp.list[0].address)}</div>
+      <div class="small" style="margin:4px 0 10px">${addrLink(gp.list[0].address)}</div>
       ${gp.list.map((a) => { const st = status(a), li = L.lastInspection(a.id, S.insp), at = attn(a); return `<a class="item c-${st.color}" href="#edit-${esc(a.id)}" style="margin-top:8px"><i></i><div><div class="t">${esc(a.spot)}</div><div class="s">${li ? 'Last: ' + esc(L.niceDate(li.at)) + ' · ' + esc(li.by) : 'No inspections yet'}</div><div class="row" style="margin-top:4px">${statusChip(st)}${at ? '<span class="chip attn">⚠ Needs attention</span>' : ''}</div></div><span aria-hidden="true">›</span></a>`; }).join('')}</div>`;
   }
   // pan / zoom / pins
@@ -416,7 +419,7 @@ function editView(id) {
             <p class="row" style="margin:10px 0 0"><button class="btn pri sm">Save</button><button type="button" class="btn sm" data-x>Cancel</button></p></form>`
         : `<div class="card"><div class="muted small">${label}</div><div class="cond" style="font-size:24px">${esc(L.niceDate(a[f]) || '—')}</div>
             <p style="margin:8px 0 0"><button type="button" class="btn sm" data-exp="${f}">Change</button></p></div>`).join('')}</div>
-    ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${esc(a.address)}${c.name || c.phone ? `<br><b>Contact:</b> ${esc(c.name)} ${esc(c.phone)}` : ''}</p>
+    ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${addrLink(a.address)}${c.name || c.phone ? `<br><b>Contact:</b> ${esc(c.name)} ${esc(c.phone)}` : ''}</p>
       <p style="margin:6px 0 0"><button type="button" class="btn sm" data-edit="address">Edit address / contact</button></p>` : ''}
     ${at ? `<div class="notice warn" style="margin-top:16px"><h3>Needs attention</h3><p style="margin:6px 0">Failed on ${esc(L.niceDate(at.at))} (${esc(at.by)}): <b>${esc(L.failedLabels(at).join(', '))}</b>${at.notes ? '<br>Notes: ' + esc(at.notes) : ''}</p>
       <label class="f" for="fixnote">What was done to fix it?</label><textarea id="fixnote" placeholder="e.g. Replaced rescue kit"></textarea><p><button class="btn dark" id="fixbtn">Mark fixed</button></p></div>` : ''}
