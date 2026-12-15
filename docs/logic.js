@@ -109,3 +109,20 @@ export function toCsv(rows) {
   };
   return rows.map((r) => r.map(cell).join(',')).join('\r\n');
 }
+
+/** Typed date → 'YYYY-MM-DD'. '' when blank, null when it isn't a real date. Takes 1/27/2028, 01/27/28, 1-27-2028, 2028-01-27. */
+export function parseTypedDate(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  let y, m, d, x;
+  if ((x = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [, y, m, d] = x;
+  else if ((x = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/))) [, m, d, y] = x;
+  else if ((x = t.match(/^(\d{2})(\d{2})(\d{4})$/))) [, m, d, y] = x;
+  else return null;
+  y = +y < 100 ? 2000 + +y : +y; m = +m; d = +d;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (y < 2000 || y > 2100 || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+/** 'YYYY-MM-DD' → 'MM/DD/YYYY' for a typing box. */
+export const typedDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : '');

@@ -141,7 +141,7 @@ await page.fill('#d-spot', 'Admin / Break Room'); await page.fill('#d-serial', '
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room' && JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').serial === 'NEW-777'); ok('serial # can be changed (sticker link stays the same)');
 await page.goto(base + '#aed-50683843'); await page.waitForSelector('#ins'); assert.match(await page.textContent('#app'), /NEW-777/); ok('old sticker still opens the form, with the new serial #');
 await page.goto(base + '#edit-aed-50683843'); await page.waitForSelector('#fixbtn, #ed'); ok('AED edit saved');
-await page.click('[data-exp=padsExp]'); await page.fill('#exp-in', '2029-03-31'); await page.click('.expf button');
+await page.click('[data-exp=padsExp]'); assert.equal(await page.getAttribute('#exp-in', 'type'), 'text'); await page.fill('#exp-in', ''); await page.type('#exp-in', '0331'); assert.equal(await page.inputValue('#exp-in'), '03/31'); await page.type('#exp-in', '2029'); assert.equal(await page.inputValue('#exp-in'), '03/31/2029'); ok('date is typed (slashes added automatically)'); await page.click('.expf button');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').pads_exp === '2029-03-31');
 await page.waitForFunction(() => !document.querySelector('.expf') && /Mar 31, 2029/.test(document.querySelector('#topSlot').textContent)); ok('admin changes the pad date');
 await page.click('[data-exp=batteryExp]'); await page.click('.expf [data-x]'); await page.waitForFunction(() => !document.querySelector('.expf')); ok('Cancel leaves the battery date alone');

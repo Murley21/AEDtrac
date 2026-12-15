@@ -4,7 +4,7 @@
 //   fixes/<id>         "Needs attention" marked fixed (admins)
 //   contacts/<aedId>   building contact name / phone (admins only)
 //   config/app         { baseUrl } — web address printed in the QR codes (admins)
-import * as L from './logic.js?v=beb476be63';
+import * as L from './logic.js?v=1f255c2ea4';
 
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
@@ -41,6 +41,12 @@ function expChips(a) {
 // address → link that opens Apple Maps on iPhone/iPad/Mac, Google Maps everywhere else
 const mapsUrl = (addr) => (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query=') + encodeURIComponent(addr);
 const addrLink = (addr) => addr ? `<a href="${esc(mapsUrl(addr))}" target="_blank" rel="noopener">${esc(addr)}</a>` : '';
+// date typing boxes: digits only, slashes added as you type (MM/DD/YYYY)
+document.addEventListener('input', (e) => {
+  const b = e.target.closest?.('.datebox'); if (!b || e.inputType?.startsWith('delete')) return;
+  const dg = b.value.replace(/\D/g, '').slice(0, 8);
+  b.value = dg.length > 4 ? `${dg.slice(0, 2)}/${dg.slice(2, 4)}/${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}/${dg.slice(2)}` : dg;
+});
 const statusChip = (st) => `<span class="chip c-${st.color}"><span class="dot"></span>${esc(st.label)}</span>`;
 const heartSvg = (color = '#d7262e') => `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="${color}"/><path d="M32 52C17 41 10 34 10 24c0-6.6 5-11 11-11 4.6 0 8 2.6 11 6.4C35 15.6 38.4 13 43 13c6 0 11 4.4 11 11 0 10-7 17-22 28z" fill="#fff"/><path d="M15 31h9l3-7 5 15 4-10 3 2h10" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
@@ -53,7 +59,7 @@ async function start() {
   const cl = window.claude, cfg = window.AEDTRAC_SUPABASE;
   if (cfg?.url) { // the permanent site: Supabase database, admins sign in with email + password
     S.backend = 'supa';
-    try { const { connect } = await import('./supa.js?v=beb476be63'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
+    try { const { connect } = await import('./supa.js?v=1f255c2ea4'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
     catch { S.db = null; }
   } else { // the Claude page: its built-in database, admins = owner / Editors
     S.backend = 'claude';
@@ -238,7 +244,7 @@ function makeMap() {
   let moving = false, open = null, labels = [];
   const M = { el, update };
 
-  fetch('map.json?v=beb476be63').then((r) => r.json()).then((d) => { MAPDATA = d; drawBase(); fit(); }).catch(() => { el.querySelector('#lbls').innerHTML = '<div class="lbl" style="left:50%;top:50%">Street map could not load</div>'; fit(); });
+  fetch('map.json?v=1f255c2ea4').then((r) => r.json()).then((d) => { MAPDATA = d; drawBase(); fit(); }).catch(() => { el.querySelector('#lbls').innerHTML = '<div class="lbl" style="left:50%;top:50%">Street map could not load</div>'; fit(); });
   function drawBase() {
     const order = { town: 0, park: 1, airport: 1, minor: 2, major: 3, hwy: 4 };
     const st = { town: 'fill="none" stroke="#d7262e" stroke-width="2" stroke-dasharray="6 5" opacity=".55"', park: 'fill="var(--park)"', airport: 'fill="var(--air)"' };
@@ -415,7 +421,7 @@ function editView(id) {
     <div class="row">${statusChip(st)}${at ? '<span class="chip attn">⚠ Needs attention</span>' : ''}${expChips(a)}</div>
     <div class="grid2" style="margin-top:14px">
       ${[['padsExp', 'Pads expire'], ['batteryExp', 'Battery expires']].map(([f, label]) => S.expEdit === a.id + f
-        ? `<form class="card expf" data-f="${f}"><label class="f" for="exp-in">${label}</label><input type="date" id="exp-in" value="${esc(a[f])}">
+        ? `<form class="card expf" data-f="${f}"><label class="f" for="exp-in">${label}</label><input type="text" class="datebox" id="exp-in" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" maxlength="10" value="${esc(L.typedDate(a[f]))}">
             <p class="row" style="margin:10px 0 0"><button class="btn pri sm">Save</button><button type="button" class="btn sm" data-x>Cancel</button></p></form>`
         : `<div class="card"><div class="muted small">${label}</div><div class="cond" style="font-size:24px">${esc(L.niceDate(a[f]) || '—')}</div>
             <p style="margin:8px 0 0"><button type="button" class="btn sm" data-exp="${f}">Change</button></p></div>`).join('')}</div>
@@ -451,14 +457,14 @@ function editView(id) {
     const field = app.querySelector('#d-' + b.dataset.edit); field.scrollIntoView({ behavior: 'smooth', block: 'center' }); field.focus({ preventScroll: true });
   };
   // pad / battery dates: "Change" → date box → Save (admins only; inspectors just see the dates)
-  for (const b of app.querySelectorAll('[data-exp]')) b.onclick = () => { S.expEdit = a.id + b.dataset.exp; editView(id); app.querySelector('#exp-in')?.focus(); };
+  for (const b of app.querySelectorAll('[data-exp]')) b.onclick = () => { S.expEdit = a.id + b.dataset.exp; editView(id); const d = app.querySelector('#exp-in'); d?.focus(); d?.select(); };
   const ef = app.querySelector('.expf');
   if (ef) {
     ef.querySelector('[data-x]').onclick = () => { S.expEdit = ''; editView(id); };
     ef.onsubmit = async (e) => {
       e.preventDefault();
-      const f = ef.dataset.f, val = ef.querySelector('#exp-in').value;
-      if (val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) return toast('Pick a date');
+      const f = ef.dataset.f, val = L.parseTypedDate(ef.querySelector('#exp-in').value);
+      if (val === null) return toast('Type the date like 01/27/2028');
       ef.querySelector('button').disabled = true;
       try { await S.db.doc('aeds/' + a.id).update({ [f]: val }); S.expEdit = ''; toast(f === 'padsExp' ? 'Pad date saved' : 'Battery date saved'); }
       catch { ef.querySelector('button').disabled = false; toast('Could not save — try again'); }
@@ -477,8 +483,8 @@ function detailsForm(a, slot) {
     <div><label class="f" for="d-address">Address</label><input type="text" id="d-address" value="${esc(a.address)}"></div>
     <div><label class="f" for="d-model">Model</label><input type="text" id="d-model" value="${esc(a.model)}"></div>
     <div><label class="f" for="d-serial">Serial #</label><input type="text" id="d-serial" required value="${esc(a.serial)}"></div>
-    ${isNew ? `<div><label class="f" for="d-pads">Pads expiration</label><input type="date" id="d-pads" value="${esc(a.padsExp)}"></div>
-    <div><label class="f" for="d-batt">Battery expiration</label><input type="date" id="d-batt" value="${esc(a.batteryExp)}"></div>` : ''}
+    ${isNew ? `<div><label class="f" for="d-pads">Pads expiration</label><input type="text" class="datebox" id="d-pads" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" maxlength="10" value="${esc(L.typedDate(a.padsExp))}"></div>
+    <div><label class="f" for="d-batt">Battery expiration</label><input type="text" class="datebox" id="d-batt" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" maxlength="10" value="${esc(L.typedDate(a.batteryExp))}"></div>` : ''}
     <div><label class="f" for="d-cname">Contact name</label><input type="text" id="d-cname" value="${esc(c.name)}"></div>
     <div><label class="f" for="d-cphone">Contact phone</label><input type="text" id="d-cphone" value="${esc(c.phone)}"></div>
     <div style="grid-column:1/-1" class="row"><button class="btn pri" type="submit">${isNew ? 'Add AED' : 'Save changes'}</button>${isNew ? '' : '<button class="btn" type="button" id="del">Delete AED…</button>'}<span id="delask"></span></div>
@@ -491,7 +497,9 @@ function detailsForm(a, slot) {
     if (!serial || !v('site') || !v('spot')) return toast('Fill in building, location and serial #');
     const id = isNew ? 'aed-' + serial : a.id;
     if ((isNew && aedById(id)) || S.aeds.some((x) => x.id !== id && x.serial === serial)) return toast('Another AED already has that serial #');
-    const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: v('pads'), batteryExp: v('batt') } : {}) };
+    const pads = isNew ? L.parseTypedDate(v('pads')) : '', batt = isNew ? L.parseTypedDate(v('batt')) : '';
+    if (pads === null || batt === null) return toast('Type dates like 01/27/2028');
+    const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: pads, batteryExp: batt } : {}) };
     if (rec.kind === 'building' && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
       const same = S.aeds.find((x) => x.address === rec.address && typeof x.lat === 'number' && x.id !== id);
       if (same) Object.assign(rec, { lat: same.lat, lng: same.lng });

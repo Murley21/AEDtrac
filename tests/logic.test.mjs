@@ -49,3 +49,16 @@ test('worst color and CSV', () => {
   assert.equal(L.worst(['green', 'red']), 'red');
   assert.equal(L.toCsv([['a,b', '=1+1', 'x"y']]), '"a,b",\'=1+1,"x""y"');
 });
+
+test('typed dates', () => {
+  assert.equal(L.parseTypedDate('01/27/2028'), '2028-01-27');
+  assert.equal(L.parseTypedDate('1/7/28'), '2028-01-07');
+  assert.equal(L.parseTypedDate('11-22-2027'), '2027-11-22');
+  assert.equal(L.parseTypedDate('2027-11-22'), '2027-11-22');
+  assert.equal(L.parseTypedDate(''), '');
+  assert.equal(L.parseTypedDate('02/30/2028'), null);
+  assert.equal(L.parseTypedDate('13/01/2028'), null);
+  assert.equal(L.parseTypedDate('soon'), null);
+  assert.equal(L.typedDate('2028-01-27'), '01/27/2028');
+  assert.equal(L.typedDate(''), '');
+});
