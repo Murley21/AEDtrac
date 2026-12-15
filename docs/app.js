@@ -4,7 +4,7 @@
 //   fixes/<id>         "Needs attention" marked fixed (admins)
 //   contacts/<aedId>   building contact name / phone (admins only)
 //   config/app         { baseUrl } — web address printed in the QR codes (admins)
-import * as L from './logic.js?v=a1b589bfcd';
+import * as L from './logic.js?v=7c29651759';
 
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
@@ -50,7 +50,7 @@ async function start() {
   const cl = window.claude, cfg = window.AEDTRAC_SUPABASE;
   if (cfg?.url) { // the permanent site: Supabase database, admins sign in with email + password
     S.backend = 'supa';
-    try { const { connect } = await import('./supa.js?v=a1b589bfcd'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
+    try { const { connect } = await import('./supa.js?v=7c29651759'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
     catch { S.db = null; }
   } else { // the Claude page: its built-in database, admins = owner / Editors
     S.backend = 'claude';
@@ -235,7 +235,7 @@ function makeMap() {
   let moving = false, open = null, labels = [];
   const M = { el, update };
 
-  fetch('map.json?v=a1b589bfcd').then((r) => r.json()).then((d) => { MAPDATA = d; drawBase(); fit(); }).catch(() => { el.querySelector('#lbls').innerHTML = '<div class="lbl" style="left:50%;top:50%">Street map could not load</div>'; fit(); });
+  fetch('map.json?v=7c29651759').then((r) => r.json()).then((d) => { MAPDATA = d; drawBase(); fit(); }).catch(() => { el.querySelector('#lbls').innerHTML = '<div class="lbl" style="left:50%;top:50%">Street map could not load</div>'; fit(); });
   function drawBase() {
     const order = { town: 0, park: 1, airport: 1, minor: 2, major: 3, hwy: 4 };
     const st = { town: 'fill="none" stroke="#d7262e" stroke-width="2" stroke-dasharray="6 5" opacity=".55"', park: 'fill="var(--park)"', airport: 'fill="var(--air)"' };
@@ -486,8 +486,9 @@ function detailsForm(a, slot) {
     e.preventDefault();
     const serial = v('serial').replace(/[^A-Za-z0-9-]/g, '');
     if (!serial || !v('site') || !v('spot')) return toast('Fill in building, location and serial #');
-    const id = isNew ? 'aed-' + serial : a.id;
-    if ((isNew && aedById(id)) || S.aeds.some((x) => x.id !== id && x.serial === serial)) return toast('Another AED already has that serial #');
+    // serial #s may repeat (owner 2026-12-15); a new AED whose serial is taken gets its own ID (aed-<serial>-2, -3, …) for its sticker
+    let id = isNew ? 'aed-' + serial : a.id;
+    for (let n = 2; isNew && aedById(id); n++) id = `aed-${serial}-${n}`;
     const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: v('pads'), batteryExp: v('batt') } : {}) };
     if (rec.kind === 'building' && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
       const same = S.aeds.find((x) => x.address === rec.address && typeof x.lat === 'number' && x.id !== id);
