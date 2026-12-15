@@ -407,7 +407,8 @@ function editView(id) {
   const st = status(a), at = attn(a), c = S.contacts[a.id] || {};
   const hist = [...S.insp.filter((i) => i.aedId === id).map((i) => ({ ...i, t: 'i' })), ...S.fixes.filter((f) => f.aedId === id).map((f) => ({ ...f, t: 'f' }))].sort(L.byNewest);
   const top = `<p><a class="btn sm" href="#aeds">‹ Back</a></p>
-    <div class="aedhead">${heartSvg()}<div><h1>${esc(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site)}</h1><div class="muted">${esc(a.spot)} · ${esc(a.model)} · S/N ${esc(a.serial)}</div></div></div>
+    <div class="aedhead">${heartSvg()}<div><h1>${esc(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site)}</h1><div class="muted">${esc(a.spot)} · ${esc(a.model)} · S/N ${esc(a.serial)}</div>
+      <p style="margin:8px 0 0"><button type="button" class="btn sm" data-edit="site">Edit name / location / model</button></p></div></div>
     <div class="row">${statusChip(st)}${at ? '<span class="chip attn">⚠ Needs attention</span>' : ''}${expChips(a)}</div>
     <div class="grid2" style="margin-top:14px">
       ${[['padsExp', 'Pads expire'], ['batteryExp', 'Battery expires']].map(([f, label]) => S.expEdit === a.id + f
@@ -415,7 +416,8 @@ function editView(id) {
             <p class="row" style="margin:10px 0 0"><button class="btn pri sm">Save</button><button type="button" class="btn sm" data-x>Cancel</button></p></form>`
         : `<div class="card"><div class="muted small">${label}</div><div class="cond" style="font-size:24px">${esc(L.niceDate(a[f]) || '—')}</div>
             <p style="margin:8px 0 0"><button type="button" class="btn sm" data-exp="${f}">Change</button></p></div>`).join('')}</div>
-    ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${esc(a.address)}${c.name || c.phone ? `<br><b>Contact:</b> ${esc(c.name)} ${esc(c.phone)}` : ''}</p>` : ''}
+    ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${esc(a.address)}${c.name || c.phone ? `<br><b>Contact:</b> ${esc(c.name)} ${esc(c.phone)}` : ''}</p>
+      <p style="margin:6px 0 0"><button type="button" class="btn sm" data-edit="address">Edit address / contact</button></p>` : ''}
     ${at ? `<div class="notice warn" style="margin-top:16px"><h3>Needs attention</h3><p style="margin:6px 0">Failed on ${esc(L.niceDate(at.at))} (${esc(at.by)}): <b>${esc(L.failedLabels(at).join(', '))}</b>${at.notes ? '<br>Notes: ' + esc(at.notes) : ''}</p>
       <label class="f" for="fixnote">What was done to fix it?</label><textarea id="fixnote" placeholder="e.g. Replaced rescue kit"></textarea><p><button class="btn dark" id="fixbtn">Mark fixed</button></p></div>` : ''}
     <div class="row" style="margin-top:16px"><a class="btn pri" href="#${esc(a.id)}">Open inspection form</a><button class="btn" id="stk">Print sticker</button></div>
@@ -440,6 +442,11 @@ function editView(id) {
     try { await S.db.collection('fixes').add({ aedId: a.id, at: nowStamp(), note, inspectionId: at._id }); toast('Marked fixed'); } catch { e.target.disabled = false; toast('Could not save — try again'); }
   });
   app.querySelector('#stk').onclick = () => { S.sel = new Set([a.id]); location.hash = 'stickers'; };
+  // "Edit" buttons open the Edit details box at the bottom and jump to the right field
+  for (const b of app.querySelectorAll('[data-edit]')) b.onclick = () => {
+    const ed = app.querySelector('#ed'); ed.open = true;
+    const field = app.querySelector('#d-' + b.dataset.edit); field.scrollIntoView({ behavior: 'smooth', block: 'center' }); field.focus({ preventScroll: true });
+  };
   // pad / battery dates: "Change" → date box → Save (admins only; inspectors just see the dates)
   for (const b of app.querySelectorAll('[data-exp]')) b.onclick = () => { S.expEdit = a.id + b.dataset.exp; editView(id); app.querySelector('#exp-in')?.focus(); };
   const ef = app.querySelector('.expf');
@@ -466,7 +473,7 @@ function detailsForm(a, slot) {
     <div><label class="f" for="d-spot">Location (e.g. Front Desk, Squad car 3005)</label><input type="text" id="d-spot" required value="${esc(a.spot)}"></div>
     <div><label class="f" for="d-address">Address</label><input type="text" id="d-address" value="${esc(a.address)}"></div>
     <div><label class="f" for="d-model">Model</label><input type="text" id="d-model" value="${esc(a.model)}"></div>
-    <div><label class="f" for="d-serial">Serial #</label><input type="text" id="d-serial" required value="${esc(a.serial)}"${isNew ? '' : ' readonly'}></div>
+    <div><label class="f" for="d-serial">Serial #</label><input type="text" id="d-serial" required value="${esc(a.serial)}"${isNew ? '' : ' readonly'}>${isNew ? '' : '<div class="small muted">Can\'t be changed — the sticker is tied to it. For a new AED, add it and print a new sticker.</div>'}</div>
     ${isNew ? `<div><label class="f" for="d-pads">Pads expiration</label><input type="date" id="d-pads" value="${esc(a.padsExp)}"></div>
     <div><label class="f" for="d-batt">Battery expiration</label><input type="date" id="d-batt" value="${esc(a.batteryExp)}"></div>` : ''}
     <div><label class="f" for="d-cname">Contact name</label><input type="text" id="d-cname" value="${esc(c.name)}"></div>
