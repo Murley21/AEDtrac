@@ -4,7 +4,7 @@
 //   fixes/<id>         "Needs attention" marked fixed (admins)
 //   contacts/<aedId>   building contact name / phone (admins only)
 //   config/app         { baseUrl } — web address printed in the QR codes (admins)
-import * as L from './logic.js';
+import * as L from './logic.js?v=a1b589bfcd';
 
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
@@ -50,7 +50,7 @@ async function start() {
   const cl = window.claude, cfg = window.AEDTRAC_SUPABASE;
   if (cfg?.url) { // the permanent site: Supabase database, admins sign in with email + password
     S.backend = 'supa';
-    try { const { connect } = await import('./supa.js'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
+    try { const { connect } = await import('./supa.js?v=a1b589bfcd'); const b = await connect(cfg); S.db = b.db; S.auth = b.auth; S.linkError = b.auth.linkError; S.admin = await b.auth.isAdmin(); S.email = await b.auth.email(); }
     catch { S.db = null; }
   } else { // the Claude page: its built-in database, admins = owner / Editors
     S.backend = 'claude';
@@ -235,7 +235,7 @@ function makeMap() {
   let moving = false, open = null, labels = [];
   const M = { el, update };
 
-  fetch('map.json').then((r) => r.json()).then((d) => { MAPDATA = d; drawBase(); fit(); }).catch(() => { el.querySelector('#lbls').innerHTML = '<div class="lbl" style="left:50%;top:50%">Street map could not load</div>'; fit(); });
+  fetch('map.json?v=a1b589bfcd').then((r) => r.json()).then((d) => { MAPDATA = d; drawBase(); fit(); }).catch(() => { el.querySelector('#lbls').innerHTML = '<div class="lbl" style="left:50%;top:50%">Street map could not load</div>'; fit(); });
   function drawBase() {
     const order = { town: 0, park: 1, airport: 1, minor: 2, major: 3, hwy: 4 };
     const st = { town: 'fill="none" stroke="#d7262e" stroke-width="2" stroke-dasharray="6 5" opacity=".55"', park: 'fill="var(--park)"', airport: 'fill="var(--air)"' };
