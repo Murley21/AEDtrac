@@ -1,0 +1,29 @@
+# Keeps the free Supabase database from going to sleep: reads one AED every 2 days.
+# Uses only the public site key already in docs/config.js (no secrets).
+name: Keep database awake
+on:
+  schedule:
+    - cron: '17 14 */2 * *'   # every 2 days, ~8-9 am Texas time
+  workflow_dispatch: {}        # "Run workflow" button for a manual check
+permissions:
+  contents: read
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/config.js
+          sparse-checkout-cone-mode: false
+      - name: Read one AED from the database
+        run: |
+          URL=$(grep -o '"url": *"[^"]*"' docs/config.js | cut -d'"' -f4)
+          KEY=$(grep -o '"anonKey": *"[^"]*"' docs/config.js | cut -d'"' -f4)
+          for try in 1 2 3; do
+            code=$(curl -s -o out.json -w '%{http_code}' "$URL/rest/v1/aeds?select=id&limit=1" -H "apikey: $KEY")
+            echo "try $try: HTTP $code"
+            [ "$code" = 200 ] && { echo "Database is awake."; exit 0; }
+            sleep 60
+          done
+          echo "::error::The AEDtrac database didn't answer. Open Supabase and restart the project."
+          exit 1
