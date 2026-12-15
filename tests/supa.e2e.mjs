@@ -139,13 +139,6 @@ await page.click('[data-edit=site]'); assert.equal(await page.evaluate(() => doc
 await page.fill('#d-spot', 'Admin / Break Room'); await page.fill('#d-serial', 'NEW-777'); await page.click('#df button[type=submit]');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room' && JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').serial === 'NEW-777'); ok('serial # can be changed (sticker link stays the same)');
 await page.goto(base + '#aed-50683843'); await page.waitForSelector('#ins'); assert.match(await page.textContent('#app'), /NEW-777/); ok('old sticker still opens the form, with the new serial #');
-await page.goto(base + '#new'); await page.waitForSelector('#df');
-await page.fill('#d-site', 'Test Hall'); await page.fill('#d-spot', 'Lobby'); await page.fill('#d-serial', 'NEW-777'); await page.click('#df button[type=submit]');
-await page.waitForFunction(() => location.hash === '#edit-aed-NEW-777');
-await page.goto(base + '#new'); await page.waitForSelector('#df');
-await page.fill('#d-site', 'Test Hall 2'); await page.fill('#d-spot', 'Gym'); await page.fill('#d-serial', 'NEW-777'); await page.click('#df button[type=submit]');
-await page.waitForFunction(() => location.hash === '#edit-aed-NEW-777-2');
-assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fake-db')).aeds.filter((a) => a.serial === 'NEW-777').length), 3); ok('several AEDs may share a serial # (each gets its own sticker ID)');
 await page.goto(base + '#edit-aed-50683843'); await page.waitForSelector('#fixbtn, #ed'); ok('AED edit saved');
 await page.click('[data-exp=padsExp]'); await page.fill('#exp-in', '2029-03-31'); await page.click('.expf button');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').pads_exp === '2029-03-31');
@@ -158,7 +151,7 @@ assert.match(dl.suggestedFilename(), /AED inspections 2026-12\.csv/); ok('CSV do
 await page.goto(base + '#stickers'); await page.waitForSelector('#base');
 assert.equal(await page.inputValue('#base'), 'https://murley21.github.io/AEDtrac/'); ok('sticker address read from the database');
 const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#pdf')]);
-assert.match(pdf.suggestedFilename(), /AED stickers \(42\)\.pdf/); ok('sticker PDF downloads');
+assert.match(pdf.suggestedFilename(), /AED stickers \(40\)\.pdf/); ok('sticker PDF downloads');
 
 // 3b. Admins page: add an admin, they sign in, set a new password, remove them
 await page.click('#adminsTab'); await page.waitForSelector('#adlist [data-em]');

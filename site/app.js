@@ -486,9 +486,8 @@ function detailsForm(a, slot) {
     e.preventDefault();
     const serial = v('serial').replace(/[^A-Za-z0-9-]/g, '');
     if (!serial || !v('site') || !v('spot')) return toast('Fill in building, location and serial #');
-    // serial #s may repeat (owner 2026-12-15); a new AED whose serial is taken gets its own ID (aed-<serial>-2, -3, …) for its sticker
-    let id = isNew ? 'aed-' + serial : a.id;
-    for (let n = 2; isNew && aedById(id); n++) id = `aed-${serial}-${n}`;
+    const id = isNew ? 'aed-' + serial : a.id;
+    if ((isNew && aedById(id)) || S.aeds.some((x) => x.id !== id && x.serial === serial)) return toast('Another AED already has that serial #');
     const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: v('pads'), batteryExp: v('batt') } : {}) };
     if (rec.kind === 'building' && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
       const same = S.aeds.find((x) => x.address === rec.address && typeof x.lat === 'number' && x.id !== id);
