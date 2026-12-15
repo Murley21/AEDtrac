@@ -120,6 +120,9 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 .pf button{min-height:56px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-weight:700;font-size:18px}
 .pf button.pass[aria-pressed=true]{background:var(--g);border-color:var(--g);color:#fff}
 .pf button.fail[aria-pressed=true]{background:var(--r);border-color:var(--r);color:#fff}
+.locked .pf button{cursor:default}.locked .pf button[aria-pressed=false]{opacity:.35}
+.locked input[readonly],.locked textarea[readonly]{resize:none;background:var(--panel);color:var(--ink);opacity:1}
+tr[data-rec]{cursor:pointer}tr[data-rec]:hover td{background:var(--panel)}
 .done{text-align:center;padding:30px 0}
 .done svg{width:120px;height:120px}
 .notice{padding:12px 14px;border-radius:12px;background:var(--ns);margin:12px 0}

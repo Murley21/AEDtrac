@@ -147,6 +147,12 @@ await page.waitForFunction(() => !document.querySelector('.expf') && /Mar 31, 20
 await page.click('[data-exp=batteryExp]'); await page.click('.expf [data-x]'); await page.waitForFunction(() => !document.querySelector('.expf')); ok('Cancel leaves the battery date alone');
 await page.goto(base + '#aed-50683843'); await page.waitForSelector('#ins'); assert.match(await page.textContent('#app'), /Pads expire: Mar 31, 2029/); ok('inspection form shows the new pad date');
 await page.goto(base + '#records'); await page.waitForSelector('table');
+await page.click('tr[data-rec] td:nth-child(3)'); await page.waitForSelector('.form.locked');
+assert.equal(await page.inputValue('.form.locked input'), 'Riley Medic'); assert.equal(await page.inputValue('.form.locked textarea'), 'Razor missing');
+assert.equal(await page.locator('.form.locked .check').nth(2).locator('.fail').getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('.form.locked input:not([readonly]), .form.locked textarea:not([readonly]), .form.locked button[type=submit]').count(), 0);
+assert.match(await page.textContent('.form.locked'), /Marked fixed/); ok('tapping a record opens its completed form, locked');
+if (shots) await page.screenshot({ path: path.join(root, 'tests/shots/supa-record.png'), fullPage: true });
+await page.click('text=‹ Back to records'); await page.waitForSelector('table');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
 assert.match(dl.suggestedFilename(), /AED inspections 2026-12\.csv/); ok('CSV downloads as a normal file');
 await page.goto(base + '#stickers'); await page.waitForSelector('#base');

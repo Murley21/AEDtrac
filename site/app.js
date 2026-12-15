@@ -71,7 +71,7 @@ async function start() {
   if (db) {
     const timer = setTimeout(() => { S.slow = true; refresh(); }, 10000);
     listen('aeds', (d) => { S.aeds = d.map((x) => ({ ...x, id: x._id })).sort((a, b) => title(a).localeCompare(title(b), 'en', { numeric: true })); S.loaded.aeds = true; S.slow = false; clearTimeout(timer); });
-    if (S.admin || S.backend === 'claude') listen('inspections', (d) => { S.insp = d; });   // the public can't read records on the permanent site
+    if (S.admin || S.backend === 'claude') listen('inspections', (d) => { S.insp = d; S.loaded.insp = true; });   // the public can't read records on the permanent site
     if (S.admin) {
       listen('fixes', (d) => { S.fixes = d; });
       listen('contacts', (d) => { S.contacts = Object.fromEntries(d.map((c) => [c._id, c])); });
@@ -88,6 +88,7 @@ function view() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('aed-')) return { name: 'form', id: h };
   if (h.startsWith('edit-')) return { name: 'edit', id: h.slice(5) };
+  if (h.startsWith('rec-')) return { name: 'rec', id: h.slice(4) };
   if (['aeds', 'records', 'stickers', 'new', 'signin', 'signout', 'admins'].includes(h)) return { name: h };
   return { name: 'overview' };
 }
@@ -100,7 +101,7 @@ function refresh() {
   tabs.hidden = !(S.admin && adminView);
   document.getElementById('signoutTab').hidden = !(S.backend === 'supa' && S.admin);
   document.getElementById('adminsTab').hidden = !(S.backend === 'supa' && S.admin);
-  for (const a of tabs.querySelectorAll('a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (v.name === 'edit' || v.name === 'new' ? 'aeds' : v.name));
+  for (const a of tabs.querySelectorAll('a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (v.name === 'edit' || v.name === 'new' ? 'aeds' : v.name === 'rec' ? 'records' : v.name));
   if (tabs.querySelector('[aria-current]')) tabs.querySelector('[aria-current]').setAttribute('aria-current', 'page');
   if (v.name === 'signin' && S.backend === 'supa') return once(v, signinView);
   if (v.name === 'signout' && S.backend === 'supa') { S.auth?.signOut().finally(() => { location.hash = ''; location.reload(); }); return draw('<p class="muted">Signing out…</p>'); }
@@ -112,6 +113,7 @@ function refresh() {
   if (v.name === 'aeds') return draw(listView());
   if (v.name === 'records') return draw(recordsView());
   if (v.name === 'stickers') return once(v, stickersView);
+  if (v.name === 'rec') return draw(recView(v.id));
   if (v.name === 'admins' && S.backend === 'supa') return once(v, adminsView);
   if (v.name === 'edit') return editView(v.id);
   if (v.name === 'new') return once(v, () => detailsForm(null));
@@ -578,18 +580,38 @@ function formView(id) {
 }
 
 // ---------- records ----------
+// one completed inspection, shown as the form that was filled in — locked (nothing can be changed)
+function recView(rid) {
+  const i = S.insp.find((x) => x._id === rid);
+  const back = '<p><a class="btn sm" href="#records">‹ Back to records</a></p>';
+  if (!i) return `${back}<p class="muted">${S.loaded.insp ? 'That inspection was not found.' : 'Loading…'}</p>`;
+  const a = aedById(i.aedId) || { site: '(deleted AED)', spot: '', model: '', serial: '' };
+  const fix = S.fixes.filter((f) => f.inspectionId === i._id).sort(L.byNewest)[0];
+  return `${back}<div class="form locked">
+    <div class="aedhead">${heartSvg(i.ok ? '#1f9d55' : '#d7262e')}<div><div class="muted cond" style="font-size:18px">Monthly AED inspection · completed</div><h1>${esc(a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : a.site)}</h1><div class="muted">${esc(a.spot)}</div></div></div>
+    <div class="small muted">${esc(a.model)} · S/N ${esc(a.serial)}${aedById(i.aedId) ? ` · <a href="#edit-${esc(i.aedId)}">AED page</a>` : ''}</div>
+    <div class="notice ${i.ok ? 'ok' : 'bad'}" style="margin-top:12px">🔒 ${i.ok ? 'Passed' : 'Failed: ' + esc(L.failedLabels(i).join(', '))} — submitted ${esc(L.niceDate(i.at))} at ${esc(i.at.slice(11, 16))}. Saved records can't be changed.</div>
+    ${fix ? `<div class="notice ok">Marked fixed ${esc(L.niceDate(fix.at))}: ${esc(fix.note)}</div>` : ''}
+    <label class="f">Inspector's name</label><input type="text" readonly value="${esc(i.by)}">
+    ${L.CHECKS.map((c) => { const r = i.items?.[c.key]; return `<div class="check"><div class="q">${esc(c.label)}</div><div class="muted small">${esc(c.hint)}</div>
+      <div class="pf"><button type="button" class="pass" tabindex="-1" aria-pressed="${r === 'pass'}" aria-disabled="true">✓ Pass</button><button type="button" class="fail" tabindex="-1" aria-pressed="${r === 'fail'}" aria-disabled="true">✕ Fail</button></div></div>`; }).join('')}
+    <label class="f">Notes</label><textarea readonly>${esc(i.notes || '')}</textarea>
+  </div>`;
+}
 function recordsView() {
   const months = [...new Set([L.monthOf(today()), ...S.insp.map((i) => i.month)])].sort().reverse();
   const rows = S.insp.filter((i) => S.recMonth === 'all' || i.month === S.recMonth).sort(L.byNewest);
   setTimeout(() => {
     const sel = app.querySelector('#rm'); if (sel) sel.onchange = () => { S.recMonth = sel.value; draw(recordsView()); };
     const ex = app.querySelector('#csv'); if (ex) ex.onclick = () => exportCsv(rows);
+    // tap anywhere on a record (except the AED link) → that inspection's form, locked
+    const tb = app.querySelector('table.stack'); if (tb) tb.onclick = (e) => { const tr = e.target.closest('tr[data-rec]'); if (tr && !e.target.closest('a')) location.hash = 'rec-' + tr.dataset.rec; };
   });
   const name = (id) => { const a = aedById(id); return a ? (a.kind === 'vehicle' ? 'Squad car ' + carNo(a) : title(a)) : '(deleted AED)'; };
   return `<div class="row" style="justify-content:space-between"><h1>Inspection records</h1><button class="btn dark" id="csv"${rows.length ? '' : ' disabled'}>Export to Excel (CSV)</button></div>
    <div class="row" style="margin:14px 0"><label for="rm" style="font-weight:600">Month</label><select id="rm" style="width:auto">${months.map((m) => `<option value="${m}"${m === S.recMonth ? ' selected' : ''}>${esc(L.monthName(m))}</option>`).join('')}<option value="all"${S.recMonth === 'all' ? ' selected' : ''}>All months</option></select><span class="muted small">${rows.length} inspection${rows.length === 1 ? '' : 's'}</span></div>
    ${rows.length ? `<table class="stack"><thead><tr><th>Date</th><th>AED</th><th>Inspected by</th><th>Result</th><th>Notes</th></tr></thead><tbody>
-   ${rows.map((i) => `<tr><td>${esc(L.niceDate(i.at))} ${esc(i.at.slice(11, 16))}</td><td><a href="#edit-${esc(i.aedId)}">${esc(name(i.aedId))}</a></td><td>${esc(i.by)}</td><td>${i.ok ? '<span class="chip c-green"><span class="dot"></span>Passed</span>' : '<span class="chip c-red"><span class="dot"></span>Failed: ' + esc(L.failedLabels(i).join(', ')) + '</span>'}</td><td>${esc(i.notes)}</td></tr>`).join('')}</tbody></table>`
+   ${rows.map((i) => `<tr data-rec="${esc(i._id)}"><td><a href="#rec-${esc(i._id)}">${esc(L.niceDate(i.at))} ${esc(i.at.slice(11, 16))}</a> <span class="muted small">View form ›</span></td><td><a href="#edit-${esc(i.aedId)}">${esc(name(i.aedId))}</a></td><td>${esc(i.by)}</td><td>${i.ok ? '<span class="chip c-green"><span class="dot"></span>Passed</span>' : '<span class="chip c-red"><span class="dot"></span>Failed: ' + esc(L.failedLabels(i).join(', ')) + '</span>'}</td><td>${esc(i.notes)}</td></tr>`).join('')}</tbody></table>`
    : '<div class="card"><p>No inspections recorded for this month yet.</p></div>'}`;
 }
 async function exportCsv(rows) {
