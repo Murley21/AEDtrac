@@ -27,7 +27,7 @@ const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { r
 function toast(msg) {
   document.querySelector('.toast')?.remove();
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; t.setAttribute('role', 'status');
-  document.body.append(t); setTimeout(() => t.remove(), 3200);
+  document.body.append(t); setTimeout(() => t.remove(), Math.min(9000, 2400 + msg.length * 45));
 }
 function expChips(a) {
   let h = '';
@@ -64,6 +64,22 @@ document.addEventListener('click', (e) => {
   sheet.onclick = (ev) => { if (ev.target === sheet || ev.target.closest('[data-cancel]') || ev.target.closest('a')) setTimeout(() => sheet.remove()); };
   document.body.append(sheet);
 });
+// address → map spot, using OpenStreetMap's free address search (same source as the street map). null if not found.
+async function geocode(addr) {
+  // suite / unit numbers ("#155", "Suite 200") make the search fail, so try again without them
+  const bare = addr.replace(/\s*(?:#|\b(?:suite|ste|unit|apt|bldg|building|rm|room)\.?\s*)\s*[\w-]+/gi, '').replace(/\s+,/g, ',').trim();
+  for (const text of [...new Set([addr, bare])]) {
+    try {
+      const q = new URLSearchParams({ q: text, format: 'jsonv2', limit: '1', countrycodes: 'us', viewbox: '-96.88,33.00,-96.79,32.92' });
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch('https://nominatim.openstreetmap.org/search?' + q, { signal: ctl.signal }); clearTimeout(t);
+      const [hit] = r.ok ? await r.json() : [];
+      const lat = +hit?.lat, lng = +hit?.lon;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+    } catch { /* try the next form, else give up */ }
+  }
+  return null;
+}
 const statusChip = (st) => `<span class="chip c-${st.color}"><span class="dot"></span>${esc(st.label)}</span>`;
 const heartSvg = (color = '#d7262e') => `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="${color}"/><path d="M32 52C17 41 10 34 10 24c0-6.6 5-11 11-11 4.6 0 8 2.6 11 6.4C35 15.6 38.4 13 43 13c6 0 11 4.4 11 11 0 10-7 17-22 28z" fill="#fff"/><path d="M15 31h9l3-7 5 15 4-10 3 2h10" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
@@ -519,17 +535,23 @@ function detailsForm(a, slot) {
     const pads = isNew ? L.parseTypedDate(v('pads')) : '', batt = isNew ? L.parseTypedDate(v('batt')) : '';
     if (pads === null || batt === null) return toast('Type dates like 01/27/2028');
     const rec = { kind: v('kind'), site: v('site'), spot: v('spot'), address: v('address'), model: v('model'), serial, ...(isNew ? { padsExp: pads, batteryExp: batt } : {}) };
-    if (rec.kind === 'building' && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
+    // map pin follows the address: same address as another AED → same spot; otherwise look the address up
+    let pinNote = '';
+    if (rec.kind === 'building' && rec.address && (isNew || rec.address !== a.address || typeof a.lat !== 'number')) {
       const same = S.aeds.find((x) => x.address === rec.address && typeof x.lat === 'number' && x.id !== id);
-      if (same) Object.assign(rec, { lat: same.lat, lng: same.lng });
-      else if (typeof a.lat !== 'number') Object.assign(rec, { lat: 32.962, lng: -96.832 });
+      const found = same ? { lat: same.lat, lng: same.lng } : await geocode(rec.address);
+      if (found) Object.assign(rec, found);
+      else {
+        if (typeof a.lat !== 'number') Object.assign(rec, { lat: 32.962, lng: -96.832 });
+        pinNote = " — couldn't find that address on the map; use Move pins on the Overview map to place it";
+      }
     }
     try {
       if (isNew) await S.db.doc('aeds/' + id).set({ ...rec, since: L.monthOf(today()) });
       else await S.db.doc('aeds/' + id).update(rec);
       const cn = v('cname'), cp = v('cphone');
       if (cn || cp || S.contacts[id]) await S.db.doc('contacts/' + id).set({ name: cn, phone: cp });
-      toast(isNew ? 'AED added' : 'Saved');
+      toast((isNew ? 'AED added' : 'Saved') + pinNote);
       if (isNew) location.replace('#edit-' + id);
       else S.drawn = '';
     } catch { toast('Could not save — try again'); }

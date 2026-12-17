@@ -99,6 +99,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ac
 await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
 await ctx.route(/qrcode-generator/, (r) => r.fulfill({ path: path.join(root, 'node_modules/qrcode-generator/qrcode.js'), contentType: 'text/javascript' }));
 await ctx.route(/jspdf/, (r) => r.fulfill({ path: path.join(root, 'node_modules/jspdf/dist/jspdf.umd.min.js'), contentType: 'text/javascript' }));
+await ctx.route(/nominatim\.openstreetmap\.org/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify((u => /Belt.Line/i.test(u) && !/#|%23/.test(u))(decodeURIComponent(r.request().url().replace(/\+/g, ' '))) ? [{ lat: '32.9534', lon: '-96.8302' }] : []) }));
 await ctx.addInitScript(fake, { rows, today: '2026-12-09T10:00:00' });
 const page = await ctx.newPage();
 const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -140,6 +141,10 @@ assert.match(await page.textContent('#topSlot'), /Bryan Murley|Contact/); ok('ad
   ok('phone number → Call or Text'); }
 const maps = await page.getAttribute('#topSlot a[href*="maps"]', 'href'); assert.match(maps, /^https:\/\/(maps\.apple\.com\/\?q=|www\.google\.com\/maps\/search\/\?api=1&query=)\S*Addison/); ok('address opens in Maps');
 await page.fill('#fixnote', 'Replaced kit'); await page.click('#fixbtn'); await page.waitForFunction(() => !document.querySelector('#fixbtn')); ok('mark fixed saved');
+await page.click('[data-edit=address]'); await page.fill('#d-address', '5000 Belt Line Rd #155, Addison, TX 75001'); await page.click('#df button[type=submit]');
+await page.waitForFunction(() => { const a = JSON.parse(localStorage.getItem('fake-db')).aeds.find((x) => x.id === 'aed-50683843'); return a.address.startsWith('5000 Belt') && a.lat === 32.9534 && a.lng === -96.8302; }); ok('changing the address moves the map pin');
+await page.click('[data-edit=address]'); await page.fill('#d-address', '1 Nowhere Pl, Addison, TX'); await page.click('#df button[type=submit]');
+await page.waitForSelector('.toast'); assert.match(await page.textContent('.toast'), /couldn't find that address/); assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((x) => x.id === 'aed-50683843').lat), 32.9534); ok('address not found → pin stays, admin is told');
 await page.click('[data-edit=site]'); assert.equal(await page.evaluate(() => document.querySelector('#ed').open && document.activeElement.id), 'd-site'); ok('Edit button opens the details at the name');
 await page.fill('#d-spot', 'Admin / Break Room'); await page.fill('#d-serial', 'NEW-777'); await page.click('#df button[type=submit]');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room' && JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').serial === 'NEW-777'); ok('serial # can be changed (sticker link stays the same)');
