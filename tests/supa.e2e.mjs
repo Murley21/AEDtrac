@@ -134,6 +134,10 @@ assert.equal(await page.textContent('.count.c-green b'), '1'); assert.match(awai
 // 3. Admin work: mark fixed, edit an AED, records + CSV download, sticker address
 await page.goto(base + '#edit-aed-50683843'); await page.waitForSelector('#fixbtn');
 assert.match(await page.textContent('#topSlot'), /Bryan Murley|Contact/); ok('admin sees contacts');
+{ const n = await page.locator('#topSlot [data-phone]').count(); assert.ok(n >= 1); await page.locator('#topSlot [data-phone]').first().click();
+  const tel = await page.getAttribute('.callsheet a[href^="tel:"]', 'href'), sms = await page.getAttribute('.callsheet a[href^="sms:"]', 'href');
+  assert.match(tel, /^tel:\d{10}$/); assert.equal(sms.slice(4), tel.slice(4)); await page.click('.callsheet [data-cancel]'); await page.waitForFunction(() => !document.querySelector('.callsheet'));
+  ok('phone number → Call or Text'); }
 const maps = await page.getAttribute('#topSlot a[href*="maps"]', 'href'); assert.match(maps, /^https:\/\/(maps\.apple\.com\/\?q=|www\.google\.com\/maps\/search\/\?api=1&query=)\S*Addison/); ok('address opens in Maps');
 await page.fill('#fixnote', 'Replaced kit'); await page.click('#fixbtn'); await page.waitForFunction(() => !document.querySelector('#fixbtn')); ok('mark fixed saved');
 await page.click('[data-edit=site]'); assert.equal(await page.evaluate(() => document.querySelector('#ed').open && document.activeElement.id), 'd-site'); ok('Edit button opens the details at the name');

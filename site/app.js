@@ -47,6 +47,23 @@ document.addEventListener('input', (e) => {
   const dg = b.value.replace(/\D/g, '').slice(0, 8);
   b.value = dg.length > 4 ? `${dg.slice(0, 2)}/${dg.slice(2, 4)}/${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}/${dg.slice(2)}` : dg;
 });
+// phone numbers → buttons that ask "Call or Text?" (a contact can have several numbers in one box)
+const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}/g;
+function phoneLinks(text) {
+  const nums = String(text || '').match(PHONE);
+  if (!nums) return esc(text);
+  return nums.map((n) => `<button type="button" class="phonebtn" data-phone="${esc(n.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''))}">${esc(n.trim())}</button>`).join(' ');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-phone]'); if (!b) return;
+  document.querySelector('.callsheet')?.remove();
+  const n = b.dataset.phone, sheet = document.createElement('div');
+  sheet.className = 'callsheet';
+  sheet.innerHTML = `<div class="callbox" role="dialog" aria-label="Call or text ${esc(b.textContent)}"><div class="muted small" style="text-align:center">${esc(b.textContent)}</div>
+    <a class="btn pri" href="tel:${n}">📞 Call</a><a class="btn" href="sms:${n}">💬 Text</a><button type="button" class="btn" data-cancel>Cancel</button></div>`;
+  sheet.onclick = (ev) => { if (ev.target === sheet || ev.target.closest('[data-cancel]') || ev.target.closest('a')) setTimeout(() => sheet.remove()); };
+  document.body.append(sheet);
+});
 const statusChip = (st) => `<span class="chip c-${st.color}"><span class="dot"></span>${esc(st.label)}</span>`;
 const heartSvg = (color = '#d7262e') => `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="${color}"/><path d="M32 52C17 41 10 34 10 24c0-6.6 5-11 11-11 4.6 0 8 2.6 11 6.4C35 15.6 38.4 13 43 13c6 0 11 4.4 11 11 0 10-7 17-22 28z" fill="#fff"/><path d="M15 31h9l3-7 5 15 4-10 3 2h10" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
@@ -427,7 +444,7 @@ function editView(id) {
             <p class="row" style="margin:10px 0 0"><button class="btn pri sm">Save</button><button type="button" class="btn sm" data-x>Cancel</button></p></form>`
         : `<div class="card"><div class="muted small">${label}</div><div class="cond" style="font-size:24px">${esc(L.niceDate(a[f]) || '—')}</div>
             <p style="margin:8px 0 0"><button type="button" class="btn sm" data-exp="${f}">Change</button></p></div>`).join('')}</div>
-    ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${addrLink(a.address)}${c.name || c.phone ? `<br><b>Contact:</b> ${esc(c.name)} ${esc(c.phone)}` : ''}</p>
+    ${a.kind === 'building' ? `<p class="small" style="margin-top:12px"><b>Address:</b> ${addrLink(a.address)}${c.name || c.phone ? `${c.name ? `<br><b>Contact:</b> ${esc(c.name)}` : ''}${c.phone ? `<br><b>Phone:</b> ${phoneLinks(c.phone)}` : ''}` : ''}</p>
       <p style="margin:6px 0 0"><button type="button" class="btn sm" data-edit="address">Edit address / contact</button></p>` : ''}
     ${at ? `<div class="notice warn" style="margin-top:16px"><h3>Needs attention</h3><p style="margin:6px 0">Failed on ${esc(L.niceDate(at.at))} (${esc(at.by)}): <b>${esc(L.failedLabels(at).join(', '))}</b>${at.notes ? '<br>Notes: ' + esc(at.notes) : ''}</p>
       <label class="f" for="fixnote">What was done to fix it?</label><textarea id="fixnote" placeholder="e.g. Replaced rescue kit"></textarea><p><button class="btn dark" id="fixbtn">Mark fixed</button></p></div>` : ''}
