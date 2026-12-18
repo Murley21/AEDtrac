@@ -62,3 +62,10 @@ test('typed dates', () => {
   assert.equal(L.typedDate('2028-01-27'), '01/27/2028');
   assert.equal(L.typedDate(''), '');
 });
+
+test('address parts and maker for registry export', () => {
+  assert.deepEqual(L.splitAddress('4950 Keller Springs Rd #155, Addison, TX 75001'), { street: '4950 Keller Springs Rd #155', city: 'Addison', state: 'TX', zip: '75001' });
+  assert.deepEqual(L.splitAddress('Squad car'), { street: 'Squad car', city: '', state: '', zip: '' });
+  assert.equal(L.maker('Lifepak CR2'), 'Stryker (Physio-Control)');
+  assert.equal(L.maker('Mystery 9000'), '');
+});

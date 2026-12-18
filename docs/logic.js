@@ -126,3 +126,12 @@ export function parseTypedDate(text) {
 }
 /** 'YYYY-MM-DD' → 'MM/DD/YYYY' for a typing box. */
 export const typedDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : '');
+
+/** "4545 Jimmy Doolittle Dr, Addison, TX 75001" → { street, city, state, zip } (whole text in street if it doesn't fit the pattern). */
+export function splitAddress(addr) {
+  const t = String(addr || '').trim();
+  const m = t.match(/^(.*?),\s*([^,]+?),\s*([A-Za-z]{2})\.?\s*(\d{5}(?:-\d{4})?)?\s*$/);
+  return m ? { street: m[1].trim(), city: m[2].trim(), state: m[3].toUpperCase(), zip: m[4] || '' } : { street: t, city: '', state: '', zip: '' };
+}
+/** Maker from the model name (for registry lists). */
+export const maker = (model) => (/lifepak|physio/i.test(model || '') ? 'Stryker (Physio-Control)' : /zoll/i.test(model || '') ? 'ZOLL' : /heartstart|philips/i.test(model || '') ? 'Philips' : /powerheart|cardiac science/i.test(model || '') ? 'Cardiac Science' : /heartsine|samaritan/i.test(model || '') ? 'HeartSine' : /defibtech|lifeline/i.test(model || '') ? 'Defibtech' : /avive/i.test(model || '') ? 'Avive' : '');

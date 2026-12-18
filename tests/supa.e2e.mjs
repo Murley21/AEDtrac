@@ -144,7 +144,7 @@ await page.fill('#fixnote', 'Replaced kit'); await page.click('#fixbtn'); await 
 await page.click('[data-edit=address]'); await page.fill('#d-address', '5000 Belt Line Rd #155, Addison, TX 75001'); await page.click('#df button[type=submit]');
 await page.waitForFunction(() => { const a = JSON.parse(localStorage.getItem('fake-db')).aeds.find((x) => x.id === 'aed-50683843'); return a.address.startsWith('5000 Belt') && a.lat === 32.9534 && a.lng === -96.8302; }); ok('changing the address moves the map pin');
 await page.click('[data-edit=address]'); await page.fill('#d-address', '1 Nowhere Pl, Addison, TX'); await page.click('#df button[type=submit]');
-await page.waitForSelector('.toast'); assert.match(await page.textContent('.toast'), /couldn't find that address/); assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((x) => x.id === 'aed-50683843').lat), 32.9534); ok('address not found → pin stays, admin is told');
+await page.waitForFunction(() => /couldn't find that address/.test(document.querySelector('.toast')?.textContent || '')); assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((x) => x.id === 'aed-50683843').lat), 32.9534); ok('address not found → pin stays, admin is told');
 await page.click('[data-edit=site]'); assert.equal(await page.evaluate(() => document.querySelector('#ed').open && document.activeElement.id), 'd-site'); ok('Edit button opens the details at the name');
 await page.fill('#d-spot', 'Admin / Break Room'); await page.fill('#d-serial', 'NEW-777'); await page.click('#df button[type=submit]');
 await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').spot === 'Admin / Break Room' && JSON.parse(localStorage.getItem('fake-db')).aeds.find((a) => a.id === 'aed-50683843').serial === 'NEW-777'); ok('serial # can be changed (sticker link stays the same)');
@@ -155,6 +155,13 @@ await page.waitForFunction(() => JSON.parse(localStorage.getItem('fake-db')).aed
 await page.waitForFunction(() => !document.querySelector('.expf') && /Mar 31, 2029/.test(document.querySelector('#topSlot').textContent)); ok('admin changes the pad date');
 await page.click('[data-exp=batteryExp]'); await page.click('.expf [data-x]'); await page.waitForFunction(() => !document.querySelector('.expf')); ok('Cancel leaves the battery date alone');
 await page.goto(base + '#aed-50683843'); await page.waitForSelector('#ins'); assert.match(await page.textContent('#app'), /Pads expire: Mar 31, 2029/); ok('inspection form shows the new pad date');
+await page.goto(base + '#aeds'); await page.waitForSelector('#aedcsv');
+{ const [d] = await Promise.all([page.waitForEvent('download'), page.click('#aedcsv')]); const txt = fs.readFileSync(await d.path(), 'utf8');
+  assert.match(d.suggestedFilename(), /^AED list 2026-12-09\.csv$/); const lines = txt.trim().split(/\r?\n/);
+  assert.match(lines[0], /^Type,Building \/ department,Location in building,Street address,City,State,ZIP/); assert.equal(lines.length, 1 + (await page.evaluate(() => JSON.parse(localStorage.getItem('fake-db')).aeds.length)));
+  assert.match(txt, /Stryker \(Physio-Control\),Lifepak CR2/); ok('AED list exports to Excel (one row per AED)'); }
+await page.click('[data-f=building]'); { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#aedcsv')]); const txt = fs.readFileSync(await d.path(), 'utf8'); assert.ok(!/^Squad car,/m.test(txt)); ok('export follows the filter (Buildings only)'); }
+await page.click('[data-f=all]');
 await page.goto(base + '#records'); await page.waitForSelector('table');
 await page.click('tr[data-rec] td:nth-child(3)'); await page.waitForSelector('.form.locked');
 assert.equal(await page.inputValue('.form.locked input'), 'Riley Medic'); assert.equal(await page.inputValue('.form.locked textarea'), 'Razor missing');

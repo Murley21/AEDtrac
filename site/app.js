@@ -433,8 +433,9 @@ function listView() {
     const s = app.querySelector('#q');
     if (s) { s.oninput = () => { S.q = s.value; const pos = s.selectionStart; draw(listView()); const n = app.querySelector('#q'); n.focus(); n.setSelectionRange(pos, pos); }; }
     const fl = app.querySelector('.filters'); if (fl) fl.onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { S.filter = b.dataset.f; draw(listView()); } };
+    const ex = app.querySelector('#aedcsv'); if (ex) ex.onclick = () => exportAeds(rows.map((r) => r.a));
   });
-  return `<div class="row" style="justify-content:space-between"><h1>AEDs</h1><a class="btn pri" href="#new">+ Add AED</a></div>
+  return `<div class="row" style="justify-content:space-between"><h1>AEDs</h1><div class="row"><button class="btn dark" id="aedcsv"${rows.length ? '' : ' disabled'}>Export list to Excel</button><a class="btn pri" href="#new">+ Add AED</a></div></div>
   <div style="margin-top:14px"><input type="search" id="q" placeholder="Search building, location or serial #" value="${esc(S.q)}" aria-label="Search AEDs"></div>
   <div class="filters">${FILTERS.map(([k, l]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
   <p class="muted small">${rows.length} of ${S.aeds.length} AEDs</p>
@@ -652,6 +653,21 @@ function recordsView() {
    ${rows.length ? `<table class="stack"><thead><tr><th>Date</th><th>AED</th><th>Inspected by</th><th>Result</th><th>Notes</th></tr></thead><tbody>
    ${rows.map((i) => `<tr data-rec="${esc(i._id)}"><td><a href="#rec-${esc(i._id)}">${esc(L.niceDate(i.at))} ${esc(i.at.slice(11, 16))}</a> <span class="muted small">View form ›</span></td><td><a href="#edit-${esc(i.aedId)}">${esc(name(i.aedId))}</a></td><td>${esc(i.by)}</td><td>${i.ok ? '<span class="chip c-green"><span class="dot"></span>Passed</span>' : '<span class="chip c-red"><span class="dot"></span>Failed: ' + esc(L.failedLabels(i).join(', ')) + '</span>'}</td><td>${esc(i.notes)}</td></tr>`).join('')}</tbody></table>`
    : '<div class="card"><p>No inspections recorded for this month yet.</p></div>'}`;
+}
+// AED list for the state / AHA registries: one row per AED (whatever the list is showing — filters and search apply)
+async function exportAeds(list) {
+  const csv = L.toCsv([['Type', 'Building / department', 'Location in building', 'Street address', 'City', 'State', 'ZIP', 'Latitude', 'Longitude',
+    'Manufacturer', 'Model', 'Serial #', 'Pads expire', 'Battery expires', 'Last inspected', 'Last inspected by', 'This month', 'Needs attention', 'Contact name', 'Contact phone'],
+    ...list.map((a) => {
+      const ad = L.splitAddress(a.address), li = L.lastInspection(a.id, S.insp), c = S.contacts[a.id] || {}, car = a.kind === 'vehicle';
+      return [car ? 'Squad car' : 'Building', car ? 'Squad car ' + carNo(a) : a.site, a.spot, ad.street, ad.city, ad.state, ad.zip,
+        car || typeof a.lat !== 'number' ? '' : a.lat.toFixed(6), car || typeof a.lng !== 'number' ? '' : a.lng.toFixed(6),
+        L.maker(a.model), a.model, a.serial, a.padsExp || '', a.batteryExp || '', li ? li.at.slice(0, 10) : '', li ? li.by : '',
+        status(a).label, attn(a) ? 'Yes' : '', c.name || '', c.phone || ''];
+    })]);
+  const r = await saveFile(`AED list ${today()}.csv`, csv, 'text/csv');
+  if (r === 'saved' || r === 'declined') return r === 'saved' && toast('Saved');
+  try { await navigator.clipboard.writeText(csv); toast('Copied — paste into Excel'); } catch { toast('Downloads are not available here'); }
 }
 async function exportCsv(rows) {
   const name = (id) => aedById(id) || {};
